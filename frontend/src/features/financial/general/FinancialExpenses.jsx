@@ -3,6 +3,8 @@ import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Input, NativeSelect,
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
 import expensesServices, { expenseCategories } from "../../../services/expensesServices";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "./financialInitiators";
+import { privateLessonHistoryEntry } from "./privateLessonHistoryView.js";
+import PrivateLessonHistoryEvent from "./PrivateLessonHistoryEvent.jsx";
 import { periodRange, nowReference } from "./financialPeriod";
 
 const green = "#064e43";
@@ -273,12 +275,12 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
           {dialog === "history" ? <>
             <Box bg="#f4f8f7" borderRadius="8px" p={3}><Text fontWeight="700" color={green}>{editing?.description}</Text><Text fontSize="11px" color={gray}>Histórico de alterações registrado no banco</Text></Box>
             <VStack align="stretch" gap={2} maxH="400px" overflowY="auto">
-              {[...(editing?.history || [])].reverse().map((entry, index) => <Box key={`${entry.at}-${index}`} border="1px solid #e1e9e7" p={3} borderRadius="8px">
+              {[...(editing?.history || [])].reverse().map((entry, index) => { const view = privateLessonHistoryEntry(editing, entry); return view ? <PrivateLessonHistoryEvent key={`${entry.at}-${index}`} entry={entry} view={view}/> : <Box key={`${entry.at}-${index}`} border="1px solid #e1e9e7" p={3} borderRadius="8px">
                 <Flex justify="space-between" gap={2} wrap="wrap"><Text fontSize="12px" fontWeight="700" color={green}>{auditLabels[entry.action] || entry.action}</Text><Text fontSize="10px" color={gray}>{entry.at ? new Date(entry.at).toLocaleString("pt-BR") : "—"}</Text></Flex>
                 {entry.details && <Text mt={1} fontSize="11px" color={gray}>{entry.details}</Text>}
                 {entry.reason && <Text mt={1} fontSize="11px" color="#7b461c">Justificativa: {entry.reason}</Text>}
                 <ChangedFields entry={entry}/>
-              </Box>)}
+              </Box>; })}
             </VStack>
           </> : dialog === "operation" ? <>
             <Box bg="#f4f8f7" borderRadius="8px" p={3}><Text fontWeight="700" fontSize="12px" color={green}>{editing?.description}</Text><Text fontSize="11px" color={gray}>Valor atual: {money(editing?.amount)} · {editing?.status === "paid" ? "Paga" : "Pendente"}</Text></Box>
