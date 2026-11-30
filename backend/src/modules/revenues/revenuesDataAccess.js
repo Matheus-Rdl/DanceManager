@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import PrivateLessonPackage from "../../models/PrivateLessonPackage.js";
+import User from "../../models/User.js";
+import { withPrivateLessonDescriptions } from "../financial/privateLessonMovementDescriptions.js";
 import { todayInBrazil } from "../monthlyFees/monthlyFeeGeneration.js";
 import Revenue from "../../models/Revenue.js";
 import FinancialAccount from "../../models/FinancialAccount.js";
@@ -76,7 +79,8 @@ export default class RevenuesDataAccess {
       throw validation("Situação de provento inválida.");
     }
     const items = await Revenue.find(query).sort({ dueDate: 1, description: 1 }).lean();
-    return items.map(visibleRevenue).filter(item => !filters.status || item.displayStatus === filters.status);
+    const named = await withPrivateLessonDescriptions(items, { schoolId: query.schoolId, packageModel: PrivateLessonPackage, userModel: User });
+    return named.map(visibleRevenue).filter(item => !filters.status || item.displayStatus === filters.status);
   }
 
   /* Manual creations ignore sourceType/sourceId from clients, preventing fake integrations.

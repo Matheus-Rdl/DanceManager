@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import PrivateLessonPackage from "../../models/PrivateLessonPackage.js";
+import User from "../../models/User.js";
+import { withPrivateLessonDescriptions } from "../financial/privateLessonMovementDescriptions.js";
 import { todayInBrazil } from "../monthlyFees/monthlyFeeGeneration.js";
 import Expense from "../../models/Expense.js";
 import ExpenseRecurrence from "../../models/ExpenseRecurrence.js";
@@ -88,7 +91,8 @@ export default class ExpensesDataAccess {
       query.category = filters.category;
     }
     const data = await Expense.find(query).sort({ dueDate: 1, description: 1 }).lean();
-    return data.map(visibleExpense).filter(item => !filters.status || item.displayStatus === filters.status);
+    const named = await withPrivateLessonDescriptions(data, { schoolId: query.schoolId, packageModel: PrivateLessonPackage, userModel: User });
+    return named.map(visibleExpense).filter(item => !filters.status || item.displayStatus === filters.status);
   }
 
   async listRecurrences() {

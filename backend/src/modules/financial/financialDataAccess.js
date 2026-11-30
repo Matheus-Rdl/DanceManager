@@ -3,6 +3,8 @@ import MonthlyFee from "../../models/MonthlyFee.js";
 import Expense from "../../models/Expense.js";
 import Revenue from "../../models/Revenue.js";
 import User from "../../models/User.js";
+import PrivateLessonPackage from "../../models/PrivateLessonPackage.js";
+import { withPrivateLessonDescriptions } from "./privateLessonMovementDescriptions.js";
 import { ensureAllExpenses } from "../expenses/expenseGeneration.js";
 import { schoolId, monthNow, isMonth, addMonths } from "../expenses/expenseRules.js";
 import { todayInBrazil } from "../monthlyFees/monthlyFeeGeneration.js";
@@ -263,9 +265,9 @@ export default class FinancialDataAccess {
       Payment.find({ ...activePayments, ...accountMatch, ...between("paidAt", start, end) })
         .select("id monthlyFeeId userId amount paidAt createdAt method accountId").lean(),
       Expense.find({ schoolId: schoolId(), status: "paid", ...accountMatch, ...between("paidAt", start, end) })
-        .select("id description category reference initiator status paidAt paidAmount method createdAt accountId").lean(),
+        .select("id sourceType sourceId description category reference initiator status paidAt paidAmount method createdAt accountId").lean(),
       Revenue.find({ schoolId: schoolId(), status: "received", ...accountMatch, ...between("receivedAt", start, end) })
-        .select("id description category reference initiator status receivedAt receivedAmount method createdAt accountId").lean()
+        .select("id sourceType sourceId description category reference initiator status receivedAt receivedAmount method createdAt accountId").lean()
     ]);
     const feeIds = [...new Set(payments.map(item => item.monthlyFeeId).filter(Boolean))];
     const userIds = [...new Set(payments.map(item => String(item.userId || "")).filter(id => /^[\da-f]{24}$/i.test(id)))];
@@ -273,7 +275,8 @@ export default class FinancialDataAccess {
       MonthlyFee.find({ id: { $in: feeIds } }).select("id reference").lean(),
       User.find({ _id: { $in: userIds } }).select("user_name user_mat").lean()
     ]);
-    return buildFinancialMovements({ payments, fees, users, expenses, revenues }, period, accountMatch);
+    const named = await withPrivateLessonDescriptions([...expenses, ...revenues], { schoolId: schoolId(), packageModel: PrivateLessonPackage, userModel: User });
+    return buildFinancialMovements({ payments, fees, users, expenses: named.slice(0, expenses.length), revenues: named.slice(expenses.length) }, period, accountMatch);
   }
 
   async getReceipts(filters = {}) {
