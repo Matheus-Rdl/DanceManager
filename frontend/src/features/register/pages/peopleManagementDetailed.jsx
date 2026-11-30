@@ -12,7 +12,7 @@ import usersServices from "../../../services/usersServices";
 import { toaster } from "../../../components/ui/toaster";
 import FormTextArea from "../../../components/formTextArea";
 import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader";
+import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/StudentPageHeader";
 //React Icons
 import { TbUserSquareRounded } from "react-icons/tb";
 /* Cadastro do aluno: a aba Visão geral usa os dados recebidos pela navegação. */
@@ -395,9 +395,7 @@ export default function PeopleManagementDetailed() {
         actions={!isViewMode && (
           <>
             {!isEditMode && (
-              <Button h="36px" px={4} bg="white" color="#405a57" border="1px solid #ccd8d6" borderRadius="8px" fontSize="12px" fontWeight="600" type="button" onClick={handleBack} _hover={{ bg: "#f4f7f6" }}>
-                Cancelar
-              </Button>
+              <StudentPageSecondaryAction onClick={handleBack}>Cancelar</StudentPageSecondaryAction>
             )}
             <StudentPageAction type="submit" form="people-management-form">Salvar</StudentPageAction>
           </>

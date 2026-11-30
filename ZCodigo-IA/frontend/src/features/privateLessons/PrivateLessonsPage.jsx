@@ -95,8 +95,8 @@ function PackageDetails({ id, onClose, onChanged }) {
   const financial=detailFinancial(row??{},receiptSummary), progress=detailProgress(row??{},schedule);
   const updateFinancial=data=>{setReceiptSummary(data);setRow(old=>old?{...old,financial:data}:old);};
   return <Dialog.Root open onOpenChange={e => { if (!e.open) dismiss(); }} placement="center" size="lg" closeOnEscape={!busy} closeOnInteractOutside={!busy} scrollBehavior="inside">
-    <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxH="90dvh" borderRadius="12px" overflow="hidden" display="flex" flexDirection="column">
-      <Dialog.Header borderBottom="1px solid #e5ece9" px={4} py={3} flexShrink={0}><HStack gap={2} minW={0}>{view!=="details"&&<Button type="button" size="xs" variant="ghost" aria-label="Voltar aos detalhes" disabled={busy} onClick={()=>navigate("details")}><FiArrowLeft/></Button>}<Flex w="34px" h="34px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="full" align="center" justify="center"><ViewIcon size={18}/></Flex><Box minW={0}><Dialog.Title ref={titleRef} tabIndex={-1} color="#103c35" fontSize="16px">{viewTitle}</Dialog.Title>{row&&<Text fontSize="11px" color="#607873" overflowWrap="anywhere">{view==="details"?`Contratado em ${displayDate(row.contractedOn)}`:row.name}</Text>}</Box></HStack></Dialog.Header>
+    <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} w="calc(100% - 24px)" minW={0} maxH="90dvh" borderRadius="12px" overflow="hidden" display="flex" flexDirection="column">
+      <Dialog.Header borderBottom="1px solid #e5ece9" px={4} py={3} flexShrink={0}><HStack gap={2} minW={0}>{view!=="details"&&<Button type="button" size="xs" variant="ghost" aria-label="Voltar aos detalhes" disabled={busy} onClick={()=>navigate("details")}><FiArrowLeft/></Button>}<Flex w="34px" h="34px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="full" align="center" justify="center"><ViewIcon size={18}/></Flex><Box minW={0}><Dialog.Title ref={titleRef} tabIndex={-1} color="#103c35" fontSize="16px" overflowWrap="anywhere">{viewTitle}</Dialog.Title>{row&&<Text fontSize="11px" color="#607873" overflowWrap="anywhere">{view==="details"?`Contratado em ${displayDate(row.contractedOn)}`:row.name}</Text>}</Box></HStack></Dialog.Header>
       <Dialog.Body ref={bodyRef} overflowY="auto" minH={0} px={4} py={3}>
         {error ? <Text role="alert" color="#b4232b" fontSize="13px">{error}</Text> : !row ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="12px">Carregando...</Text></Flex> : <>
         {/* Os painéis permanecem montados; apenas a tela ativa fica visível e acessível. */}
@@ -122,7 +122,7 @@ function PackageDetails({ id, onClose, onChanged }) {
           <PrivateLessonPaymentPanel key={`payment-${detailRevision}`} pkg={row} onBusy={setPaymentBusy} onChanged={onChanged} onFinancial={updateFinancial} onSectionState={setPaymentSection} disabled={locks.payments}/>
         </Box>
         </>}
-      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9" px={4} py={3} flexShrink={0} justifyContent="space-between" gap={2}><Box ref={setCancelActionTarget} hidden={view!=="details"} display={view==="details"?"block":"none"}/><Box flex="1"/>{view==="details"?<Button size="sm" bg="#064e43" color="white" disabled={busy} onClick={onClose}>Fechar</Button>:<Button size="sm" variant="outline" color="#064e43" disabled={busy} onClick={()=>navigate("details")}>Voltar aos detalhes</Button>}</Dialog.Footer>
+      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9" px={4} py={3} flexShrink={0} justifyContent="space-between" flexWrap="wrap" gap={2}><Box ref={setCancelActionTarget} hidden={view!=="details"} display={view==="details"?"block":"none"}/><Box flex="1"/>{view==="details"?<Button size="sm" bg="#064e43" color="white" disabled={busy} onClick={onClose}>Fechar</Button>:<Button size="sm" variant="outline" color="#064e43" disabled={busy} onClick={()=>navigate("details")}>Voltar aos detalhes</Button>}</Dialog.Footer>
     </Dialog.Content></Dialog.Positioner></Portal>
   </Dialog.Root>;
 }
@@ -215,12 +215,12 @@ export default function PrivateLessonsPage({ participantId, renderProfileHeader 
               const payment=financial.data ? (row.status==="cancelled" ? "Encerrado" : paymentStatusLabel(row.financial.paymentStatus)) : "—";
               const paymentColor=payment==="Quitado" ? "#14833b" : payment==="Pendente" || payment==="Parcial" ? "#a66b00" : "#607873";
               return <Box key={row.id} border="1px solid #e2e8e7" borderRadius="8px" px={3} py={2} minW={0} display="grid" alignItems="center" gap={{base:2,md:3}}
-                gridTemplateColumns={{base:"minmax(0,1fr) auto",md:"minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto auto"}}
-                gridTemplateAreas={{base:'"name status" "progress finance" "action action"',md:'"name progress finance status action"'}}>
+                gridTemplateColumns={{base:"minmax(0,1fr)",sm:"minmax(0,1fr) minmax(0,1fr)",xl:"minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto auto"}}
+                gridTemplateAreas={{base:'"name" "progress" "finance" "status" "action"',sm:'"name status" "progress finance" "action action"',xl:'"name progress finance status action"'}}>
                 <HStack gridArea="name" gap={2} minW={0}><Flex w="36px" h="36px" flexShrink={0} bg="#e3f2eb" color="#09695b" borderRadius="8px" align="center" justify="center"><FiLayers size={18}/></Flex><Box minW={0}><Text color="#075749" fontWeight="700" fontSize="13px" overflowWrap="anywhere">{row.name}</Text><Text fontSize="11px" color="#607873">{displayDate(row.contractedOn)} · {row.planId ? "Padrão" : "Personalizado"}</Text></Box></HStack>
                 <Box gridArea="progress" minW={0}><Text fontSize="11px" color="#315650">{row.schedule.completedCount}/{row.lessonCount} realizadas</Text><Box role="progressbar" aria-label={`Aulas realizadas de ${row.name}`} aria-valuemin={0} aria-valuemax={row.lessonCount} aria-valuenow={row.schedule.completedCount} h="5px" bg="#e7eceb" borderRadius="full" mt={1} overflow="hidden"><Box h="100%" bg="#09695b" w={`${progress}%`}/></Box></Box>
                 <Box gridArea="finance" minW={0}><Text fontSize="13px" fontWeight="600" color="#173c37" overflowWrap="anywhere" title="Valor contratado">{money(row.amount)}</Text><Text fontSize="11px" color={paymentColor}>{payment}</Text></Box>
-                <Box gridArea="status" justifySelf="end"><StatusBadge status={row.status}/></Box>
+                <Box gridArea="status" justifySelf={{base:"start",sm:"end"}}><StatusBadge status={row.status}/></Box>
                 <Button gridArea="action" justifySelf="end" size="xs" variant="ghost" color="#064e43" aria-label={`Ver detalhes de ${row.name}, contratado em ${displayDate(row.contractedOn)}`} onClick={()=>setSelected(row.id)}>Detalhes <FiChevronRight/></Button>
               </Box>;
             })}
@@ -231,7 +231,7 @@ export default function PrivateLessonsPage({ participantId, renderProfileHeader 
         <Flex align="center" px={4} py={3} borderBottom="1px solid #e6ecea"><Heading as="h3" fontSize="16px" color="#062f2b">Próximas aulas</Heading></Flex>
         <Box p={3}>
           {!profileSummary.upcoming.length ? <Text fontSize="12px" color="#607873">Nenhuma aula futura nos pacotes filtrados.</Text> : <VStack align="stretch" gap={2}>
-            {profileSummary.upcoming.map(l=><Flex key={`${l.packageId}:${l.id}`} borderTop="1px solid #e5ece9" pt={2} align="center" gap={2} wrap="wrap"><FiCalendar color="#075749"/><Box flex="1" minW="140px"><Text fontSize="13px" fontWeight="600">{displayLessonTime(l.startsAt)} – {schoolLocal(l.endsAt).slice(0,10)===schoolLocal(l.startsAt).slice(0,10)?schoolLocal(l.endsAt).slice(11):displayLessonTime(l.endsAt)}</Text><Text fontSize="11px" color="#607873">{l.packageName}</Text></Box><Button size="xs" variant="outline" onClick={()=>setSelected(l.packageId)}>Ver pacote</Button></Flex>)}
+            {profileSummary.upcoming.map(l=><Flex key={`${l.packageId}:${l.id}`} borderTop="1px solid #e5ece9" pt={2} align="center" gap={2} wrap="wrap"><FiCalendar color="#075749"/><Box flex="1" minW={0}><Text fontSize="13px" fontWeight="600">{displayLessonTime(l.startsAt)} – {schoolLocal(l.endsAt).slice(0,10)===schoolLocal(l.startsAt).slice(0,10)?schoolLocal(l.endsAt).slice(11):displayLessonTime(l.endsAt)}</Text><Text fontSize="11px" color="#607873">{l.packageName}</Text></Box><Button size="xs" variant="outline" onClick={()=>setSelected(l.packageId)}>Ver pacote</Button></Flex>)}
           </VStack>}
           <Text mt={2} fontSize="10px" color="#607873">Até cinco próximas aulas; histórico completo nos detalhes do pacote.</Text>
         </Box>

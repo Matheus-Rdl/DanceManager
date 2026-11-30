@@ -43,6 +43,7 @@ export default function StudentProfileHeader({
       borderRadius="8px" 
       overflow="hidden" 
       width="100%"
+      minW={0}
     >
       {/* DADOS DO ALUNO */}
       <Flex 
@@ -56,13 +57,14 @@ export default function StudentProfileHeader({
         <HStack 
           gap={4} 
           minW={0}
+          maxW="100%"
         >
           <Avatar.Root w={{ base: "64px", md: "76px" }} h={{ base: "64px", md: "76px" }} flexShrink={0}>
             <Avatar.Fallback name={name} />
             {photo && <Avatar.Image src={photo} />}
           </Avatar.Root>
           <Box minW={0}>
-            <Heading fontSize="xl" lineHeight="1.2" color="#003b36" fontWeight="700">{formatName(name)}</Heading>
+            <Heading fontSize="xl" lineHeight="1.2" color="#003b36" fontWeight="700" overflowWrap="anywhere">{formatName(name)}</Heading>
             <Text mt="5px" fontSize="12px" color="#60777c">Matrícula: {user?.user_mat || "-"}</Text>
             {user && <Flex mt={2} align="center" gap={2} flexWrap="wrap">
               <Badge px="9px" py="4px" borderRadius="999px" bg={situation.bg} color={situation.color} fontSize="10px">

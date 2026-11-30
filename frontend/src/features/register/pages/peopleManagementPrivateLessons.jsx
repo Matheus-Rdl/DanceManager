@@ -1,7 +1,7 @@
-import { Box, Button, Flex, Text, VStack } from "@chakra-ui/react";
+import { Box, Button, Text, VStack } from "@chakra-ui/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FiCalendar, FiPlus, FiRefreshCw } from "react-icons/fi";
-import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader.jsx";
+import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/StudentPageHeader.jsx";
 import StudentProfileHeader from "../../../components/StudentProfileHeader.jsx";
 import PrivateLessonsPage from "../../privateLessons/PrivateLessonsPage.jsx";
 import { resolveProfileParticipant, profileParticipantId } from "../../privateLessons/privateLessonProfileView.js";
@@ -20,7 +20,7 @@ export default function PeopleManagementPrivateLessons() {
       icon={FiCalendar}
       onBack={() => navigate(-1)}
       actions={id && <>
-        <Button size="sm" h="36px" px={4} variant="outline" color="#174f4a" borderColor="#cfd9d7" borderRadius="8px" fontSize="12px" fontWeight="600" _hover={{ bg: "#f3f7f6" }} disabled={loading} onClick={reload}><FiRefreshCw /> Atualizar</Button>
+        <StudentPageSecondaryAction disabled={loading} onClick={reload}><FiRefreshCw /> Atualizar</StudentPageSecondaryAction>
         <StudentPageAction disabled={loading || !!error} onClick={openPurchase}><FiPlus /> Novo pacote</StudentPageAction>
       </>}
     />
