@@ -43,17 +43,17 @@ export function paymentSummary(pkg) {
   /* EN: Refunds are separate cash outflows; keep original receipts intact.
      PT: Devoluções são saídas separadas; mantém os recebimentos originais. */
   const refunds = pkg.refunds === undefined ? [] : pkg.refunds;
-  if (!Array.isArray(refunds)) fail();
+  if (!Array.isArray(refunds) || (refunds.length && pkg.status !== "cancelled")) fail();
   const perPayment = new Map(), refundIds = new Set(), refundRequests = new Set();
   let refunded = 0;
   for (const item of refunds) {
-    if (!item || !paymentId(item.id) || !paymentId(item.requestId) || !paymentId(item.paymentId) || refundIds.has(item.id) || refundRequests.has(item.requestId)) fail();
+    if (!item || !paymentId(item.id) || !paymentId(item.requestId) || !paymentId(item.paymentId) || refundIds.has(item.id.toLowerCase()) || refundRequests.has(item.requestId.toLowerCase())) fail();
     const original = payments.find(p => p.id === item.paymentId);
     if (!original) fail();
     let value; try { value = paymentCents(item.amount); } catch { fail(); }
     const sum = (perPayment.get(item.paymentId) || 0) + value;
     if (!Number.isSafeInteger(sum) || sum > paymentCents(original.amount)) fail();
-    perPayment.set(item.paymentId, sum); refundIds.add(item.id); refundRequests.add(item.requestId); refunded += value;
+    perPayment.set(item.paymentId, sum); refundIds.add(item.id.toLowerCase()); refundRequests.add(item.requestId.toLowerCase()); refunded += value;
   }
   const net = paid - refunded;
   return { contractedAmount: total / 100, paidAmount: net / 100, outstandingAmount: (total - net) / 100,

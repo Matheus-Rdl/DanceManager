@@ -17,7 +17,7 @@ export function refundExpenseFields(schoolId, pkg, refund) {
     amount, reference:refundedAt.slice(0,7), dueDate:refundedAt, status:"paid", paidAt:refundedAt, paidAmount:amount, method, accountId, notes:reason,
     history:[{ action:"created", at:createdAt, details:"Devolução integrada ao pacote", reason, before:null, after:{packageId:pkg.id, paymentId:refund.paymentId, refundId:id, amount, accountId, paidAt:refundedAt} }], createdAt, updatedAt:createdAt };
 }
-function assertExpense(row, expected) {
+export function assertExpense(row, expected) {
   if (!row || ["id","schoolId","sourceType","sourceId","category","amount","status","paidAmount","paidAt","method","accountId","reference","dueDate"].some(k=>row[k]!==expected[k])) throw paymentError("Devolução integrada inconsistente. Necessária conciliação financeira.",409);
 }
 /* EN: Register actual refunds only after cancellation, atomically with a paid expense.

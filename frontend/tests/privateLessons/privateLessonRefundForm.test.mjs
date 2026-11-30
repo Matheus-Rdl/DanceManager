@@ -14,3 +14,12 @@ test("requires cancelled package, active account, date and reason",()=>{assert.t
 test("history validates original and refund totals; cancelled balance not counted",()=>{assert.equal(validatePaymentHistory(summary),summary);assert.deepEqual(summarizeFinancialPackages([{...pkg,financial:summary}]),{received:200,outstanding:0,pendingCount:0});assert.throws(()=>validatePaymentHistory({...summary,refunds:[{...refund,amount:101}]}));});
 test("journal preserves the exact operation for retry",()=>{const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};const j=refundJournal(storage,pkg.id,"test");const data=buildRefundPayload(form,pkg,summary,[account],id(6),day);j.save(data);assert.deepEqual(j.read(),data);j.clear();assert.equal(j.read(),null);});
 test("service checks linked expense and matching refund response",async()=>{const data=buildRefundPayload(form,pkg,summary,[account],id(6),day);const result={packageId:pkg.id,refund:{...data,id:id(6)},expenseId:id(6),summary};const service=createPrivateLessonPackagesService({base:"http://test",fetcher:async(url,opts)=>{assert.equal(url,`http://test/private-lesson-packages/${pkg.id}/refunds`);assert.equal(opts.method,"POST");assert.deepEqual(JSON.parse(opts.body),data);return {ok:true,json:async()=>({success:true,body:result})};}});assert.deepEqual(await service.refundPayment(pkg.id,data),result);result.expenseId=id(7);await assert.rejects(service.refundPayment(pkg.id,data));});
+
+test("history rejects duplicate refund request IDs and case variants",()=>{
+  const first={...refund,id:"abcdef00-0000-4000-8000-000000000005",requestId:"abcdef00-0000-4000-8000-000000000006"};
+  for(const key of ["id","requestId"]){const second={...first,id:id(7),requestId:id(8),[key]:first[key].toUpperCase()};const malformed={...summary,refunds:[first,second],refundCount:2,refundedAmount:200,paidAmount:100,outstandingAmount:660};assert.throws(()=>validatePaymentHistory(malformed));}
+});
+test("history rejects gross receipts above contract even after refund",()=>{
+  const malformed={...summary,contractedAmount:250,paidAmount:200,outstandingAmount:50};
+  assert.throws(()=>validatePaymentHistory(malformed));
+});
