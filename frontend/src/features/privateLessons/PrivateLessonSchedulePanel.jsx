@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, Flex, Heading, Input, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
 import { FiCalendar, FiRefreshCw } from "react-icons/fi";
+import PrivateLessonDetailsSection from "./PrivateLessonDetailsSection.jsx";
 import service from "../../services/privateLessonPackagesServices.js";
 import { buildSchedulePayload, conflictDetails, defaultEnd, displayLessonTime, lessonActions, lessonLabels, scheduleJournal, schoolLocal } from "./privateLessonSchedulingView.js";
 
@@ -11,15 +12,15 @@ const colors={scheduled:"#285e9b",completed:"#08715c",absent:"#795318",cancelled
 const emptyForm=()=>({start:"",end:"",count:"1",notes:""});
 /* EN: Keep booking and lifecycle controls reusable for the future student profile.
    PT: Mantém controles de agendamento e situação reutilizáveis no futuro perfil do aluno. */
-export default function PrivateLessonSchedulePanel({pkg,onBusy,onChanged,onStatus,disabled=false}) {
+export default function PrivateLessonSchedulePanel({pkg,onBusy,onChanged,onStatus,onSummary,disabled=false}) {
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(""),[refresh,setRefresh]=useState(0);
   const [form,setForm]=useState(emptyForm),[editing,setEditing]=useState(false),[target,setTarget]=useState(null),[confirm,setConfirm]=useState(null);
   const [pending,setPending]=useState(null),[conflicts,setConflicts]=useState([]),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const running=useRef(false);
   useEffect(()=>{
-    const ctrl=new AbortController();setLoading(true);setLoadError("");setData(null);
+    const ctrl=new AbortController();setLoading(true);setLoadError("");setData(null);onSummary?.(null);
     try {setPending(scheduleJournal(window.sessionStorage,pkg.id).read());} catch(err){setLoadError(err.message||"Não foi possível recuperar a agenda pendente.");setLoading(false);return ()=>ctrl.abort();}
-    service.getLessons(pkg.id,{signal:ctrl.signal}).then(result=>{if(!ctrl.signal.aborted){setData(result);onStatus?.(result.packageStatus);}})
+    service.getLessons(pkg.id,{signal:ctrl.signal}).then(result=>{if(!ctrl.signal.aborted){setData(result);onStatus?.(result.packageStatus);onSummary?.(result);}})
       .catch(err=>{if(!ctrl.signal.aborted)setLoadError(err.message||"Não foi possível consultar as aulas.");})
       .finally(()=>{if(!ctrl.signal.aborted)setLoading(false);});
     return ()=>ctrl.abort();
@@ -39,7 +40,7 @@ export default function PrivateLessonSchedulePanel({pkg,onBusy,onChanged,onStatu
       const result=await service.mutateLesson(pkg.id,op);
       journal.clear();setPending(null);closeForm();setNotice(result.replayed?"Operação anterior confirmada sem duplicação.":"Agenda atualizada com sucesso.");
       if(result.packageStatus)onStatus?.(result.packageStatus);
-      setLoading(true);setRefresh(n=>n+1);onChanged?.();
+      setLoading(true);onSummary?.(null);setRefresh(n=>n+1);onChanged?.();
     } catch(err){
       const found=conflictDetails(err);
       if(found.length&&!op.data.allowConflicts){setConflicts(found);setError("Revise os conflitos antes de confirmar.");}
@@ -51,12 +52,10 @@ export default function PrivateLessonSchedulePanel({pkg,onBusy,onChanged,onStatu
   const saveForm=e=>{e.preventDefault();if(locked)return;try{const payload=buildSchedulePayload(form,pkg,data,target,globalThis.crypto.randomUUID());submit({kind:target?"reschedule":payload.count?"recurring":"single",...(target?{lessonId:target.id}:{}),data:payload});}catch(err){setError(err.message);}};
   const rejectConflicts=()=>{try{scheduleJournal(window.sessionStorage,pkg.id).clear();setPending(null);setConflicts([]);setError("");}catch(err){setError(err.message);}};
   const action=(lesson,status)=>{if(status==="reschedule")startForm(lesson);else{closeForm();setConfirm({lesson,status});setError("");setNotice("");}};
-  return <Box borderTop="1px solid #e5ece9" pt={3}>
-    <Flex align="center" justify="space-between" wrap="wrap" gap={2}><Heading fontSize="15px" color="#075749">Aulas e agendamentos</Heading><Button type="button" size="xs" variant="ghost" disabled={loading||saving||disabled} onClick={reload}><FiRefreshCw/> Atualizar</Button></Flex>
+  return <PrivateLessonDetailsSection title="Aulas e agendamentos" icon={FiCalendar} attention={saving||!!pending} description={saving?"Salvando agenda...":pending?"Operação pendente de confirmação":loading?"Consultando aulas...":loadError?"Não foi possível consultar as aulas":data?`${data.completedCount} realizadas · ${data.scheduledCount} agendadas · ${data.availableToSchedule} livres`:"Resumo da agenda indisponível"}>
+    <Flex align="center" justify="end" wrap="wrap" gap={2}><Button type="button" size="xs" variant="ghost" disabled={loading||saving||disabled} onClick={reload}><FiRefreshCw/> Atualizar</Button></Flex>
     {notice&&<Text role="status" fontSize="12px" color="#08715c" mt={2}>{notice}</Text>}
     {loading?<Flex align="center" gap={2} py={3}><Spinner size="sm" color="#075749"/><Text fontSize="12px">Consultando aulas...</Text></Flex>:loadError?<Text role="alert" fontSize="12px" color="#b4232b" mt={2}>{loadError}</Text>:data&&<VStack align="stretch" gap={3} mt={3}>
-      <SimpleGrid columns={{base:2,sm:4}} gap={2} bg="#f3f8f6" borderRadius="8px" p={3}>{[["Contratadas",data.lessonCount],["Realizadas",data.completedCount],["Agendadas",data.scheduledCount],["Livres para agendar",data.availableToSchedule]].map(([title,value])=><Box key={title}><Text fontSize="11px" color="#607873">{title}</Text><Heading fontSize="18px" color="#075749">{value}</Heading></Box>)}</SimpleGrid>
-      <Box h="7px" bg="#e5ece9" borderRadius="full" overflow="hidden"><Flex h="100%"><Box bg="#09695b" w={`${data.completedCount/data.lessonCount*100}%`}/><Box bg="#397dba" w={`${data.scheduledCount/data.lessonCount*100}%`}/></Flex></Box>
       <Text fontSize="11px" color="#607873">{data.remainingCount} aula(s) não realizadas · {data.absentCount} falta(s) · {data.cancelledCount} cancelamento(s). Horários de São Paulo.</Text>
       {data.packageStatus!=="cancelled"&&pkg.financial?.outstandingAmount>0&&<Text color="#795318" fontSize="12px">Existe saldo financeiro em aberto. Isso não impede as aulas.</Text>}
       {data.packageStatus==="active"&&data.availableToSchedule>0&&!editing&&!confirm&&!pending&&<Button size="sm" alignSelf="start" bg="#0b6b5b" color="white" disabled={locked} onClick={()=>startForm()}><FiCalendar/> Agendar aula</Button>}
@@ -75,5 +74,5 @@ export default function PrivateLessonSchedulePanel({pkg,onBusy,onChanged,onStatu
       <Heading fontSize="13px" color="#315650">Histórico de aulas</Heading>
       {!data.lessons.length?<Text fontSize="12px" color="#607873">Nenhuma aula registrada.</Text>:data.lessons.map(l=>{const replacement=data.lessons.find(x=>x.rescheduledFromId===l.id);const original=data.lessons.find(x=>x.id===l.rescheduledFromId);return <Box key={l.id} border="1px solid #dbe6e2" borderRadius="8px" p={3}><Flex justify="space-between" gap={2} wrap="wrap"><Text fontSize="13px" fontWeight="600" color="#173c37">{displayLessonTime(l.startsAt)} – {displayLessonTime(l.endsAt)}</Text><Text fontSize="12px" color={colors[l.status]} fontWeight="600">{lessonLabels[l.status]}</Text></Flex>{l.seriesCount&&<Text fontSize="11px" color="#607873">Recorrência {l.seriesIndex+1}/{l.seriesCount}</Text>}{replacement&&<Text fontSize="11px" color="#607873">Reagendada para {displayLessonTime(replacement.startsAt)}</Text>}{original&&<Text fontSize="11px" color="#607873">Reposição de {displayLessonTime(original.startsAt)}</Text>}{l.notes&&<Text fontSize="12px" whiteSpace="pre-wrap" overflowWrap="anywhere">{l.notes}</Text>}<Flex mt={2} gap={1} wrap="wrap">{lessonActions(l,data).map(a=><Button key={a} type="button" size="xs" variant="outline" disabled={locked||editing||!!confirm} onClick={()=>action(l,a)}>{actionLabels[a]}</Button>)}</Flex></Box>;})}
     </VStack>}
-  </Box>;
+  </PrivateLessonDetailsSection>;
 }

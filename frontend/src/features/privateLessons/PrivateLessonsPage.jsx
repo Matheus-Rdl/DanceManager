@@ -1,5 +1,6 @@
 import { summarizeProfilePackages } from "./privateLessonProfileView.js";
 import { displayLessonTime, schoolLocal } from "./privateLessonSchedulingView.js";
+import { detailFinancial, detailProgress } from "./privateLessonDetailsView.js";
 import PrivateLessonCancellationPanel from "./PrivateLessonCancellationPanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Input, Portal, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
@@ -64,6 +65,9 @@ function Info({ label, children }) {
    PT: Consulta detalhes atualizados ao abrir e cancela a requisição ao fechar. */
 function PackageDetails({ id, onClose, onChanged }) {
   const [row, setRow] = useState(null);
+  const [schedule,setSchedule]=useState(null);
+  const [receiptSummary,setReceiptSummary]=useState(null);
+  const [cancelActionTarget,setCancelActionTarget]=useState(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -76,20 +80,25 @@ function PackageDetails({ id, onClose, onChanged }) {
       .catch(err => { if (!controller.signal.aborted) setError(err.message || "Não foi possível consultar o pacote."); });
     return () => controller.abort();
   }, [id]);
-  return <Dialog.Root open onOpenChange={e => { if (!e.open && !busy) onClose(); }} placement="center" size="lg" closeOnEscape={!busy} closeOnInteractOutside={!busy}>
-    <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxH="90dvh" borderRadius="12px" overflow="hidden">
-      <Dialog.Header borderBottom="1px solid #e5ece9"><Dialog.Title color="#103c35" fontSize="17px">Detalhes da contratação</Dialog.Title></Dialog.Header>
-      <Dialog.Body overflowY="auto" py={4}>
-        {error ? <Text role="alert" color="#b4232b" fontSize="13px">{error}</Text> : !row ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="12px">Carregando...</Text></Flex> : <VStack align="stretch" gap={4}>
-          <Flex align="center" justify="space-between" gap={2} wrap="wrap"><Heading fontSize="17px" color="#075749" overflowWrap="anywhere">{row.name}</Heading><StatusBadge status={row.status}/></Flex>
-          <SimpleGrid columns={2} gap={4}><Info label="Data da contratação">{displayDate(row.contractedOn)}</Info><Info label="Tipo">{row.planId ? "Pacote padrão" : "Personalizado"}</Info><Info label="Aulas contratadas">{row.lessonCount}</Info><Info label="Valor contratado">{money(row.amount)}</Info><Info label="Valor por aula">{money(row.amount / row.lessonCount)}</Info></SimpleGrid>
-          <Box borderTop="1px solid #e5ece9" pt={3}><Text fontSize="12px" fontWeight="700" color="#315650" mb={2}>Participantes</Text><Participants row={row}/></Box>
-          <Box><Text fontSize="12px" fontWeight="700" color="#315650" mb={1}>Observações</Text><Text fontSize="13px" color="#173c37" whiteSpace="pre-wrap" overflowWrap="anywhere">{row.notes || "Nenhuma observação."}</Text></Box>
-          <PrivateLessonSchedulePanel key={`schedule-${detailRevision}`} pkg={row} disabled={paymentBusy||cancelBusy} onBusy={setScheduleBusy} onChanged={onChanged} onStatus={status=>setRow(old=>old && old.status!==status?{...old,status}:old)}/>
-          <PrivateLessonPaymentPanel key={`payment-${detailRevision}`} pkg={row} onBusy={setPaymentBusy} onChanged={onChanged} onFinancial={financial=>setRow(old=>old?{...old,financial}:old)} disabled={scheduleBusy||cancelBusy}/>
-          <PrivateLessonCancellationPanel pkg={row} disabled={paymentBusy||scheduleBusy} onBusy={setCancelBusy} onCancelled={result=>{setRow(old=>({...old,status:result.packageStatus,cancelledAt:result.cancelledAt,cancellationReason:result.reason}));setDetailRevision(n=>n+1);onChanged();}}/>
+  const financial=detailFinancial(row??{},receiptSummary), progress=detailProgress(row??{},schedule);
+  const updateFinancial=data=>{setReceiptSummary(data);setRow(old=>old?{...old,financial:data}:old);};
+  return <Dialog.Root open onOpenChange={e => { if (!e.open && !busy) onClose(); }} placement="center" size="lg" closeOnEscape={!busy} closeOnInteractOutside={!busy} scrollBehavior="inside">
+    <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxH="90dvh" borderRadius="12px" overflow="hidden" display="flex" flexDirection="column">
+      <Dialog.Header borderBottom="1px solid #e5ece9" px={4} py={3} flexShrink={0}><HStack gap={2}><Flex w="34px" h="34px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="full" align="center" justify="center"><FiLayers size={18}/></Flex><Box minW={0}><Dialog.Title color="#103c35" fontSize="16px">Detalhes da contratação</Dialog.Title>{row&&<Text fontSize="11px" color="#607873">Contratado em {displayDate(row.contractedOn)}</Text>}</Box></HStack></Dialog.Header>
+      <Dialog.Body overflowY="auto" minH={0} px={4} py={3}>
+        {error ? <Text role="alert" color="#b4232b" fontSize="13px">{error}</Text> : !row ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="12px">Carregando...</Text></Flex> : <VStack align="stretch" gap={3}>
+          <Flex align="center" justify="space-between" gap={2} wrap="wrap"><Box minW={0}><Heading fontSize="16px" color="#075749" overflowWrap="anywhere">{row.name}</Heading><Text fontSize="11px" color="#607873">{row.planId ? "Pacote padrão" : "Personalizado"} · {row.lessonCount} aula(s)</Text></Box><StatusBadge status={row.status}/></Flex>
+          <Box><Text fontSize="11px" fontWeight="600" color="#607873" mb={1}>Participantes</Text><Participants row={row}/></Box>
+          <Box bg="#f3f8f6" border="1px solid #e2e8e7" borderRadius="8px" p={3}>
+            <SimpleGrid columns={{base:2,sm:4}} gap={3}><Info label="Valor contratado">{money(row.amount)}</Info><Info label="Valor por aula">{money(row.amount/row.lessonCount)}</Info><Info label="Recebido líquido">{financial?money(financial.received):"—"}</Info><Info label={row.status==="cancelled"?"Saldo a cobrar":"Em aberto"}>{financial?money(financial.outstanding):"—"}</Info></SimpleGrid>
+            <Box borderTop="1px solid #e2e8e7" pt={2} mt={3}><Flex justify="space-between" align="center" gap={2} wrap="wrap"><Text fontSize="11px" color="#315650">Aulas realizadas</Text><Text fontSize="11px" fontWeight="600" color="#075749">{progress?`${progress.completed} de ${progress.total} · ${Math.round(progress.percent)}%`:"—"}</Text></Flex>{progress&&<Box h="6px" mt={1} bg="#dfe7e4" borderRadius="full" overflow="hidden" role="progressbar" aria-label="Aulas realizadas" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.completed}><Box h="100%" bg="#09695b" w={`${progress.percent}%`}/></Box>}</Box>
+          </Box>
+          <Box><Text fontSize="11px" fontWeight="600" color="#607873" mb={1}>Observações</Text><Text fontSize="12px" color="#173c37" whiteSpace="pre-wrap" overflowWrap="anywhere">{row.notes || "Nenhuma observação."}</Text></Box>
+          <PrivateLessonSchedulePanel key={`schedule-${detailRevision}`} pkg={row} disabled={paymentBusy||cancelBusy} onBusy={setScheduleBusy} onChanged={onChanged} onSummary={setSchedule} onStatus={status=>setRow(old=>old && old.status!==status?{...old,status}:old)}/>
+          <PrivateLessonPaymentPanel key={`payment-${detailRevision}`} pkg={row} onBusy={setPaymentBusy} onChanged={onChanged} onFinancial={updateFinancial} disabled={scheduleBusy||cancelBusy}/>
+          <PrivateLessonCancellationPanel actionTarget={cancelActionTarget} pkg={row} disabled={paymentBusy||scheduleBusy} onBusy={setCancelBusy} onCancelled={result=>{setSchedule(null);setReceiptSummary(null);setRow(old=>({...old,financial:null,status:result.packageStatus,cancelledAt:result.cancelledAt,cancellationReason:result.reason}));setDetailRevision(n=>n+1);onChanged();}}/>
         </VStack>}
-      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9"><Button size="sm" variant="outline" disabled={busy} onClick={onClose}>Fechar</Button></Dialog.Footer>
+      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9" px={4} py={3} flexShrink={0} justifyContent="space-between" gap={2}><Box ref={setCancelActionTarget}/><Button size="sm" bg="#064e43" color="white" disabled={busy} onClick={onClose}>Fechar</Button></Dialog.Footer>
     </Dialog.Content></Dialog.Positioner></Portal>
   </Dialog.Root>;
 }
@@ -176,7 +185,7 @@ export default function PrivateLessonsPage({ participantId, renderProfileHeader 
         </Flex>
         {!periodOK && <Text role="alert" fontSize="12px" color="#b4232b">A data inicial deve ser anterior ou igual à final.</Text>}
         <Box bg="white" border={profile ? "none" : "1px solid #dbe6e2"} borderRadius={profile ? "8px" : "12px"} overflow="hidden" boxShadow={profile ? "none" : "0 3px 12px rgba(7,63,51,0.04)"}>
-          {loading ? <Flex align="center" justify="center" gap={2} p={8}><Spinner color="#075749"/><Text fontSize="12px">Carregando contratações...</Text></Flex> : error ? <VStack align="center" p={6}><Text role="alert" color="#b4232b" fontSize="13px" textAlign="center">{error}</Text><Button size="sm" variant="outline" onClick={reload}>Tentar novamente</Button></VStack> : !periodOK ? null : !visible.length ? <Box p={8} textAlign="center"><Text fontSize="13px" fontWeight="600" color="#315650">{rows.length ? "Nenhum pacote corresponde aos filtros." : "Nenhum pacote contratado."}</Text><Text mt={1} fontSize="12px" color="#607873">{rows.length ? "Altere os filtros para visualizar outras contratações." : "Os pacotes aparecerão aqui após a contratação."}</Text></Box> : profile ? <SimpleGrid columns={{base:1,lg:2}} gap={3}>
+          {loading ? <Flex align="center" justify="center" gap={2} p={8}><Spinner color="#075749"/><Text fontSize="12px">Carregando contratações...</Text></Flex> : error ? <VStack align="center" p={6}><Text role="alert" color="#b4232b" fontSize="13px" textAlign="center">{error}</Text><Button size="sm" variant="outline" onClick={reload}>Tentar novamente</Button></VStack> : !periodOK ? null : !visible.length ? <Box p={8} textAlign="center"><Text fontSize="13px" fontWeight="600" color="#315650">{rows.length ? "Nenhum pacote corresponde aos filtros." : "Nenhum pacote contratado."}</Text><Text mt={1} fontSize="12px" color="#607873">{rows.length ? "Altere os filtros para visualizar outras contratações." : "Os pacotes aparecerão aqui após a contratação."}</Text></Box> : profile ? <VStack align="stretch" gap={2}>
             {visible.map(row=>{
               const progress=100*row.schedule.completedCount/row.lessonCount;
               const payment=financial.data ? (row.status==="cancelled" ? "Encerrado" : paymentStatusLabel(row.financial.paymentStatus)) : "—";
@@ -191,7 +200,7 @@ export default function PrivateLessonsPage({ participantId, renderProfileHeader 
                 <Button gridArea="action" justifySelf="end" size="xs" variant="ghost" color="#064e43" aria-label={`Ver detalhes de ${row.name}, contratado em ${displayDate(row.contractedOn)}`} onClick={()=>setSelected(row.id)}>Detalhes <FiChevronRight/></Button>
               </Box>;
             })}
-          </SimpleGrid> : <Box overflowX="auto"><Box as="table" w="100%" minW="1130px" fontSize="12px" style={{borderCollapse:"collapse"}}><thead><tr>{headers.map(title => <th scope="col" key={title} style={{...cell,background:"#f3f8f6",color:"#315650",fontWeight:700}}>{title}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={row.id} style={{borderTop:"1px solid #e5ece9"}}><td style={cell}><Text color="#075749" fontWeight="700" overflowWrap="anywhere">{row.name}</Text><Text fontSize="10px" color="#607873">{row.planId ? "Padrão" : "Personalizado"}</Text></td><td style={cell}><Participants row={row}/></td><td style={cell}>{displayDate(row.contractedOn)}</td><td style={cell}>{row.lessonCount}</td><td style={cell}>{money(row.amount)}</td><td style={cell}>{financial.data ? money(row.financial.paidAmount) : "—"}</td><td style={cell}>{financial.data && row.status!=="cancelled" ? money(row.financial.outstandingAmount) : "—"}</td><td style={cell}>{financial.data ? (row.status==="cancelled"?"Encerrado":paymentStatusLabel(row.financial.paymentStatus)) : "—"}</td><td style={cell}><StatusBadge status={row.status}/></td><td style={cell}><Button variant="ghost" size="xs" aria-label={`Ver detalhes de ${row.name}`} onClick={() => setSelected(row.id)}><FiEye/> Detalhes</Button></td></tr>)}</tbody></Box></Box>}
+          </VStack> : <Box overflowX="auto"><Box as="table" w="100%" minW="1130px" fontSize="12px" style={{borderCollapse:"collapse"}}><thead><tr>{headers.map(title => <th scope="col" key={title} style={{...cell,background:"#f3f8f6",color:"#315650",fontWeight:700}}>{title}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={row.id} style={{borderTop:"1px solid #e5ece9"}}><td style={cell}><Text color="#075749" fontWeight="700" overflowWrap="anywhere">{row.name}</Text><Text fontSize="10px" color="#607873">{row.planId ? "Padrão" : "Personalizado"}</Text></td><td style={cell}><Participants row={row}/></td><td style={cell}>{displayDate(row.contractedOn)}</td><td style={cell}>{row.lessonCount}</td><td style={cell}>{money(row.amount)}</td><td style={cell}>{financial.data ? money(row.financial.paidAmount) : "—"}</td><td style={cell}>{financial.data && row.status!=="cancelled" ? money(row.financial.outstandingAmount) : "—"}</td><td style={cell}>{financial.data ? (row.status==="cancelled"?"Encerrado":paymentStatusLabel(row.financial.paymentStatus)) : "—"}</td><td style={cell}><StatusBadge status={row.status}/></td><td style={cell}><Button variant="ghost" size="xs" aria-label={`Ver detalhes de ${row.name}`} onClick={() => setSelected(row.id)}><FiEye/> Detalhes</Button></td></tr>)}</tbody></Box></Box>}
         </Box>
       </PackagesSection>
       {profile && showSummary && <Box bg="white" border="1px solid #e2e8e7" borderRadius="8px" overflow="hidden">

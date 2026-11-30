@@ -7,10 +7,11 @@ import { refundableAmount, buildRefundPayload, refundJournal } from "./privateLe
 const initial=()=>({paymentId:"",accountId:"",amount:"",refundedAt:paymentToday(),method:"Pix",reason:""});
 /* EN: Record money already returned; this form never initiates a bank transfer.
    PT: Registra dinheiro já devolvido; este formulário não inicia transferências bancárias. */
-export default function PrivateLessonRefundPanel({pkg,summary,accounts,disabled,onBusy,onChanged}){
+export default function PrivateLessonRefundPanel({pkg,summary,accounts,disabled,onBusy,onChanged,onAttention}){
   const [form,setForm]=useState(initial),[pending,setPending]=useState(null),[open,setOpen]=useState(false),[error,setError]=useState(""),[blocked,setBlocked]=useState(false),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false);
   const running=useRef(false);
   useEffect(()=>{try{const journal=refundJournal(window.sessionStorage,pkg.id),saved=journal.read();if(saved){const found=summary.refunds?.find(r=>r.requestId===saved.requestId);if(found){if(Object.keys(saved).some(k=>saved[k]!==found[k]))throw new Error("Devolução pendente inconsistente.");journal.clear();setPending(null);}else{setPending(saved);setOpen(true);}}}catch(err){setBlocked(true);setError(err.message);}},[pkg.id,summary]);
+  useEffect(()=>{onAttention?.(!!pending||blocked);return ()=>onAttention?.(false);},[pending,blocked,onAttention]);
   const options=summary.payments.filter(p=>refundableAmount(summary,p.id)>0);
   const set=(k,v)=>{setForm(old=>({...old,[k]:v}));setConfirmed(false);};
   const selectPayment=id=>{const payment=options.find(p=>p.id===id);setForm(old=>({...old,paymentId:id,amount:id?String(refundableAmount(summary,id)):"",accountId:accounts.some(a=>a.id===payment?.accountId)?payment.accountId:""}));setConfirmed(false);};
