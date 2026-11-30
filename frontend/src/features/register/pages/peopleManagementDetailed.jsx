@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { Badge, Avatar, Box, Button, HStack, VStack, Flex, Text, Heading } from "@chakra-ui/react";
+import { Box, Button, HStack, VStack, Flex, Text, Heading } from "@chakra-ui/react";
 //Utils
 import { getCurrentDate } from "../../../utils/dateFunctions";
 import { validateField } from "../../../utils/fieldValidators";
@@ -10,21 +10,11 @@ import fieldsServices from "../../../services/fieldsServices";
 import usersServices from "../../../services/usersServices";
 //Components
 import { toaster } from "../../../components/ui/toaster";
-import HeadingPage from "../../../components/headingPage";
 import FormTextArea from "../../../components/formTextArea";
 import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentNavigation from "../../../components/StudentNavigation";
+import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader";
 //React Icons
-import { FiArrowLeft, FiCalendar, FiCheck, FiFileText } from "react-icons/fi";
 import { TbUserSquareRounded } from "react-icons/tb";
-//Formatters
-import {
-  formatCPF,
-  formatDate,
-  formatName,
-  formatRG,
-  formatProperNoun,
-} from "../../../utils/formatters";
 /* Cadastro do aluno: a aba Visão geral usa os dados recebidos pela navegação. */
 export default function PeopleManagementDetailed() {
   // ============================================================
@@ -396,27 +386,23 @@ export default function PeopleManagementDetailed() {
   // ============================================================
   return (
     <VStack gap={3} align="stretch" width="100%" minWidth={0} bg="var(--app-background)" paddingRight={4}>
-      {/* TÍTULO */}
-      <Flex>
-        <Button onClick={() => navigate(-1)} alignSelf="flex-start" variant="ghost" h="34px" px="4px" color="#174f4a" fontSize="12px" fontWeight="600" borderRadius="6px">
-          <FiArrowLeft /> Voltar
-        </Button>
-        <Flex align="center" gap={3} marginLeft={12}>
-          <Flex w="36px" h="36px" borderRadius="full" bg="#0b6b5b" color="white" align="center" justify="center" flexShrink={0}>
-            <TbUserSquareRounded size={18} />
-          </Flex>
-          <Box>
-            <Heading as="h1" fontSize={{ base: "16px", md: "20px" }} fontWeight="700" lineHeight="1.1" color="#062f2b">
-              Visão geral
-            </Heading>
-            <Text fontSize="11px" color="#60777c">
-              {isAddMode && "Preencha os dados para cadastrar uma nova pessoa."}
-              {isEditMode && "Veja todas as informações do usuário."}
-              {isViewMode && "Veja todas as informações do usuário."}
-            </Text>
-          </Box>
-        </Flex>
-      </Flex>
+      {/* Cabeçalho e ações do formulário no padrão do perfil. */}
+      <StudentPageHeader
+        title="Visão geral"
+        subtitle={isAddMode ? "Preencha os dados para cadastrar uma nova pessoa." : "Veja todas as informações do usuário."}
+        icon={TbUserSquareRounded}
+        onBack={() => navigate(-1)}
+        actions={!isViewMode && (
+          <>
+            {!isEditMode && (
+              <Button h="36px" px={4} bg="white" color="#405a57" border="1px solid #ccd8d6" borderRadius="8px" fontSize="12px" fontWeight="600" type="button" onClick={handleBack} _hover={{ bg: "#f4f7f6" }}>
+                Cancelar
+              </Button>
+            )}
+            <StudentPageAction type="submit" form="people-management-form">Salvar</StudentPageAction>
+          </>
+        )}
+      />
 
       {/* NAVEGAÇÃO - DADOS DE USUÁRIO */}
       {/* MOSTRA SOMENTE EM MODO DE VISUALIZAÇÃO E EDIÇÃO !!!*/}
@@ -563,20 +549,6 @@ export default function PeopleManagementDetailed() {
               })}
             </Box>
           </Box>
-          {/* BOTÕES INFERIORES NO MOBILE */}
-          {/* AÇÕES DO FORMULÁRIO */}
-          {!isViewMode && (
-            <HStack position="absolute" right={{ base: "12px", md: "16px" }} bottom="12px" gap={2} zIndex={2}>
-              {!isEditMode && (
-                <Button h="36px" px={7} bg="white" color="#405a57" border="1px solid #ccd8d6" borderRadius="6px" fontSize="12px" fontWeight="600" type="button" onClick={handleBack} _hover={{ bg: "#f4f7f6" }}>
-                  Cancelar
-                </Button>
-              )}
-              <Button h="36px" px={7} bg="#0b6b5b" color="white" borderRadius="6px" fontSize="12px" fontWeight="600" type="submit" _hover={{ bg: "#08594c" }}>
-                Salvar
-              </Button>
-            </HStack>
-          )}
         </Box>
       </Box>
     </VStack>
