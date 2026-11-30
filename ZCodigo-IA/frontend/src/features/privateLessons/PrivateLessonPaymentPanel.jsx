@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, Flex, Input, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
-import { FiCheck, FiRefreshCw, FiCreditCard } from "react-icons/fi";
-import PrivateLessonDetailsSection from "./PrivateLessonDetailsSection.jsx";
+import { FiCheck, FiRefreshCw } from "react-icons/fi";
 import { receiptDescription } from "./privateLessonDetailsView.js";
 import service from "../../services/privateLessonPackagesServices.js";
 import accountsService from "../../services/financialAccountsServices.js";
@@ -14,7 +13,7 @@ const field={h:"38px",fontSize:"13px",borderColor:"#cfd9d7"};
 const labelStyle={display:"block",fontSize:"12px",fontWeight:700,color:"#315650",mb:1};
 /* EN: Reusable payment panel; closing/reopening or a reload can recover an unresolved request in this tab.
    PT: Painel reutilizável; fechar, reabrir ou recarregar recupera uma operação incerta nesta aba. */
-export default function PrivateLessonPaymentPanel({pkg,onBusy,onChanged,onFinancial,disabled=false}) {
+export default function PrivateLessonPaymentPanel({pkg,onBusy,onChanged,onFinancial,onSectionState,disabled=false}) {
   const [summary,setSummary]=useState(null),[allAccounts,setAllAccounts]=useState([]),[form,setForm]=useState(emptyPayment);
   const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(""),[accountError,setAccountError]=useState("");
   const [error,setError]=useState(""),[notice,setNotice]=useState(""),[saving,setSaving]=useState(false),[pending,setPending]=useState(null),[refresh,setRefresh]=useState(0);
@@ -61,7 +60,10 @@ export default function PrivateLessonPaymentPanel({pkg,onBusy,onChanged,onFinanc
   };
   const locked=disabled||saving||!!pending;
   const eligible=summary&&canReceive(pkg,summary);
-  return <PrivateLessonDetailsSection title="Recebimentos" icon={FiCreditCard} attention={saving||!!pending||refundAttention} description={saving?"Salvando operação...":pending||refundAttention?"Confira a operação financeira pendente":loading?"Consultando financeiro...":loadError?"Não foi possível consultar os recebimentos":receiptDescription(pkg,summary)}>
+  const attention=saving||!!pending||refundAttention;
+  const description=saving?"Salvando operação...":pending||refundAttention?"Confira a operação financeira pendente":loading?"Consultando financeiro...":loadError?"Não foi possível consultar os recebimentos":receiptDescription(pkg,summary);
+  useEffect(()=>{onSectionState?.({description,attention});},[description,attention,onSectionState]);
+  return <>
     <Flex align="center" justify="end" gap={2}><Button type="button" size="xs" variant="ghost" onClick={reload} disabled={saving||loading}><FiRefreshCw/> Atualizar</Button></Flex>
     {notice&&<Text role="status" fontSize="12px" color="#08715c" mt={2}>{notice}</Text>}
     {loading?<Flex align="center" gap={2} py={3}><Spinner size="sm" color="#075749"/><Text fontSize="12px">Consultando financeiro...</Text></Flex>:loadError?<Text role="alert" fontSize="12px" color="#b4232b" mt={2}>{loadError}</Text>:summary&&<VStack align="stretch" gap={3} mt={3}>
@@ -77,5 +79,5 @@ export default function PrivateLessonPaymentPanel({pkg,onBusy,onChanged,onFinanc
       </Box>:<Text fontSize="12px" color="#607873">{pkg.status==="cancelled"?"Pacote cancelado não aceita recebimentos.":"Nenhum saldo em aberto."}</Text>}
       {error&&<Text role="alert" fontSize="12px" color="#b4232b">{error}</Text>}
     </VStack>}
-  </PrivateLessonDetailsSection>;
+  </>;
 }

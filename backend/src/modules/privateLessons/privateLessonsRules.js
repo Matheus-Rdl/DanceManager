@@ -37,6 +37,13 @@ export function lessonSummary(pkg, lessons) {
   if (available < 0) throw lessonError("Quantidade de aulas reservadas ou realizadas excede o pacote.", 409);
   return { lessonCount: pkg.lessonCount, scheduledCount: counts.scheduled, completedCount: counts.completed, absentCount: counts.absent, cancelledCount: counts.cancelled, remainingCount: remaining, availableToSchedule: pkg.status === "active" ? available : 0 };
 }
+/* EN: Apply the new policy only to new writes, after checking idempotent replays.
+   PT: Aplica a nova regra somente a novas gravações, após verificar reenvios. */
+export const MAX_LESSON_MINUTES = 240;
+export function validateNewLessonInterval({ startsAt, endsAt }) {
+  if (brazilPaymentDate(new Date(startsAt)) !== brazilPaymentDate(new Date(endsAt))) throw lessonError("A aula deve começar e terminar no mesmo dia, no horário de São Paulo.");
+  if (Date.parse(endsAt) - Date.parse(startsAt) > MAX_LESSON_MINUTES * 60000) throw lessonError("A duração máxima de uma aula é de 4 horas.");
+}
 export const sameScheduleRequest = (lesson, fields) => ["id", "startsAt", "endsAt", "notes"].every(key => lesson[key] === fields[key]);
 
 /* EN: Weekly batches have deterministic IDs and a bounded size; retries cannot add lessons.

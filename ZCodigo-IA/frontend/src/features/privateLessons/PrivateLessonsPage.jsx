@@ -1,11 +1,12 @@
 import { summarizeProfilePackages } from "./privateLessonProfileView.js";
 import { displayLessonTime, schoolLocal } from "./privateLessonSchedulingView.js";
-import { detailFinancial, detailProgress } from "./privateLessonDetailsView.js";
+import { detailFinancial, detailProgress, nextDetailView, detailPanelLocks } from "./privateLessonDetailsView.js";
 import PrivateLessonCancellationPanel from "./PrivateLessonCancellationPanel.jsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Input, Portal, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
-import { FiCalendar, FiCheckCircle, FiChevronRight, FiDollarSign, FiEye, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiUsers } from "react-icons/fi";
+import { FiArrowLeft, FiCalendar, FiCheckCircle, FiChevronRight, FiCreditCard, FiDollarSign, FiEye, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiUsers } from "react-icons/fi";
 import { summarizeFinancialPackages, paymentStatusLabel } from "./privateLessonFinancialView.js";
+import PrivateLessonDetailsSection from "./PrivateLessonDetailsSection.jsx";
 import PrivateLessonSchedulePanel from "./PrivateLessonSchedulePanel.jsx";
 import PrivateLessonPaymentPanel from "./PrivateLessonPaymentPanel.jsx";
 import PrivateLessonPurchaseDialog from "./PrivateLessonPurchaseDialog.jsx";
@@ -65,6 +66,11 @@ function Info({ label, children }) {
    PT: Consulta detalhes atualizados ao abrir e cancela a requisição ao fechar. */
 function PackageDetails({ id, onClose, onChanged }) {
   const [row, setRow] = useState(null);
+  const [view,setView]=useState("details");
+  const [scheduleSection,setScheduleSection]=useState({description:"Consultando aulas...",attention:false});
+  const [paymentSection,setPaymentSection]=useState({description:"Consultando financeiro...",attention:false});
+  const [cancelPending,setCancelPending]=useState(false);
+  const titleRef=useRef(null),bodyRef=useRef(null),previousView=useRef(view);
   const [schedule,setSchedule]=useState(null);
   const [receiptSummary,setReceiptSummary]=useState(null);
   const [cancelActionTarget,setCancelActionTarget]=useState(null);
@@ -73,6 +79,12 @@ function PackageDetails({ id, onClose, onChanged }) {
   const [cancelBusy, setCancelBusy] = useState(false);
   const [detailRevision,setDetailRevision]=useState(0);
   const busy = paymentBusy || scheduleBusy || cancelBusy;
+  const locks=detailPanelLocks({scheduleBusy,paymentBusy,cancelBusy,schedulePending:scheduleSection.attention,paymentPending:paymentSection.attention,cancelPending});
+  const navigate=target=>setView(current=>nextDetailView(current,target,{busy,cancelPending}));
+  const dismiss=()=>{if(busy)return;if(view!=="details")navigate("details");else onClose();};
+  const ViewIcon=view==="schedule"?FiCalendar:view==="payments"?FiCreditCard:FiLayers;
+  const viewTitle=view==="schedule"?"Aulas e agendamentos":view==="payments"?"Recebimentos":"Detalhes da contratação";
+  useEffect(()=>{if(previousView.current!==view){previousView.current=view;if(bodyRef.current)bodyRef.current.scrollTop=0;titleRef.current?.focus();}},[view]);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -82,11 +94,13 @@ function PackageDetails({ id, onClose, onChanged }) {
   }, [id]);
   const financial=detailFinancial(row??{},receiptSummary), progress=detailProgress(row??{},schedule);
   const updateFinancial=data=>{setReceiptSummary(data);setRow(old=>old?{...old,financial:data}:old);};
-  return <Dialog.Root open onOpenChange={e => { if (!e.open && !busy) onClose(); }} placement="center" size="lg" closeOnEscape={!busy} closeOnInteractOutside={!busy} scrollBehavior="inside">
+  return <Dialog.Root open onOpenChange={e => { if (!e.open) dismiss(); }} placement="center" size="lg" closeOnEscape={!busy} closeOnInteractOutside={!busy} scrollBehavior="inside">
     <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxH="90dvh" borderRadius="12px" overflow="hidden" display="flex" flexDirection="column">
-      <Dialog.Header borderBottom="1px solid #e5ece9" px={4} py={3} flexShrink={0}><HStack gap={2}><Flex w="34px" h="34px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="full" align="center" justify="center"><FiLayers size={18}/></Flex><Box minW={0}><Dialog.Title color="#103c35" fontSize="16px">Detalhes da contratação</Dialog.Title>{row&&<Text fontSize="11px" color="#607873">Contratado em {displayDate(row.contractedOn)}</Text>}</Box></HStack></Dialog.Header>
-      <Dialog.Body overflowY="auto" minH={0} px={4} py={3}>
-        {error ? <Text role="alert" color="#b4232b" fontSize="13px">{error}</Text> : !row ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="12px">Carregando...</Text></Flex> : <VStack align="stretch" gap={3}>
+      <Dialog.Header borderBottom="1px solid #e5ece9" px={4} py={3} flexShrink={0}><HStack gap={2} minW={0}>{view!=="details"&&<Button type="button" size="xs" variant="ghost" aria-label="Voltar aos detalhes" disabled={busy} onClick={()=>navigate("details")}><FiArrowLeft/></Button>}<Flex w="34px" h="34px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="full" align="center" justify="center"><ViewIcon size={18}/></Flex><Box minW={0}><Dialog.Title ref={titleRef} tabIndex={-1} color="#103c35" fontSize="16px">{viewTitle}</Dialog.Title>{row&&<Text fontSize="11px" color="#607873" overflowWrap="anywhere">{view==="details"?`Contratado em ${displayDate(row.contractedOn)}`:row.name}</Text>}</Box></HStack></Dialog.Header>
+      <Dialog.Body ref={bodyRef} overflowY="auto" minH={0} px={4} py={3}>
+        {error ? <Text role="alert" color="#b4232b" fontSize="13px">{error}</Text> : !row ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="12px">Carregando...</Text></Flex> : <>
+        {/* Os painéis permanecem montados; apenas a tela ativa fica visível e acessível. */}
+        <VStack hidden={view!=="details"} display={view==="details"?"flex":"none"} align="stretch" gap={3}>
           <Flex align="center" justify="space-between" gap={2} wrap="wrap"><Box minW={0}><Heading fontSize="16px" color="#075749" overflowWrap="anywhere">{row.name}</Heading><Text fontSize="11px" color="#607873">{row.planId ? "Pacote padrão" : "Personalizado"} · {row.lessonCount} aula(s)</Text></Box><StatusBadge status={row.status}/></Flex>
           <Box><Text fontSize="11px" fontWeight="600" color="#607873" mb={1}>Participantes</Text><Participants row={row}/></Box>
           <Box bg="#f3f8f6" border="1px solid #e2e8e7" borderRadius="8px" p={3}>
@@ -94,11 +108,21 @@ function PackageDetails({ id, onClose, onChanged }) {
             <Box borderTop="1px solid #e2e8e7" pt={2} mt={3}><Flex justify="space-between" align="center" gap={2} wrap="wrap"><Text fontSize="11px" color="#315650">Aulas realizadas</Text><Text fontSize="11px" fontWeight="600" color="#075749">{progress?`${progress.completed} de ${progress.total} · ${Math.round(progress.percent)}%`:"—"}</Text></Flex>{progress&&<Box h="6px" mt={1} bg="#dfe7e4" borderRadius="full" overflow="hidden" role="progressbar" aria-label="Aulas realizadas" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.completed}><Box h="100%" bg="#09695b" w={`${progress.percent}%`}/></Box>}</Box>
           </Box>
           <Box><Text fontSize="11px" fontWeight="600" color="#607873" mb={1}>Observações</Text><Text fontSize="12px" color="#173c37" whiteSpace="pre-wrap" overflowWrap="anywhere">{row.notes || "Nenhuma observação."}</Text></Box>
-          <PrivateLessonSchedulePanel key={`schedule-${detailRevision}`} pkg={row} disabled={paymentBusy||cancelBusy} onBusy={setScheduleBusy} onChanged={onChanged} onSummary={setSchedule} onStatus={status=>setRow(old=>old && old.status!==status?{...old,status}:old)}/>
-          <PrivateLessonPaymentPanel key={`payment-${detailRevision}`} pkg={row} onBusy={setPaymentBusy} onChanged={onChanged} onFinancial={updateFinancial} disabled={scheduleBusy||cancelBusy}/>
-          <PrivateLessonCancellationPanel actionTarget={cancelActionTarget} pkg={row} disabled={paymentBusy||scheduleBusy} onBusy={setCancelBusy} onCancelled={result=>{setSchedule(null);setReceiptSummary(null);setRow(old=>({...old,financial:null,status:result.packageStatus,cancelledAt:result.cancelledAt,cancellationReason:result.reason}));setDetailRevision(n=>n+1);onChanged();}}/>
-        </VStack>}
-      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9" px={4} py={3} flexShrink={0} justifyContent="space-between" gap={2}><Box ref={setCancelActionTarget}/><Button size="sm" bg="#064e43" color="white" disabled={busy} onClick={onClose}>Fechar</Button></Dialog.Footer>
+          <PrivateLessonDetailsSection title="Aulas e agendamentos" icon={FiCalendar} {...scheduleSection} disabled={busy||cancelPending} onOpen={()=>navigate("schedule")}/>
+          <PrivateLessonDetailsSection title="Recebimentos" icon={FiCreditCard} {...paymentSection} disabled={busy||cancelPending} onOpen={()=>navigate("payments")}/>
+          <PrivateLessonCancellationPanel actionTarget={cancelActionTarget} pkg={row} disabled={locks.cancellation} onBusy={setCancelBusy} onAttention={setCancelPending} onCancelled={result=>{setSchedule(null);setReceiptSummary(null);setScheduleSection({description:"Consultando aulas...",attention:false});setPaymentSection({description:"Consultando financeiro...",attention:false});setRow(old=>({...old,financial:null,status:result.packageStatus,cancelledAt:result.cancelledAt,cancellationReason:result.reason}));setDetailRevision(n=>n+1);onChanged();}}/>
+        </VStack>
+        <Box hidden={view!=="schedule"} display={view==="schedule"?"block":"none"} minW={0}>
+          {locks.schedule&&!busy&&<Text role="status" fontSize="12px" color="#795318" mb={2}>Confira a operação pendente em Recebimentos antes de alterar a agenda.</Text>}
+          <PrivateLessonSchedulePanel key={`schedule-${detailRevision}`} pkg={row} disabled={locks.schedule} onBusy={setScheduleBusy} onChanged={onChanged} onSummary={setSchedule} onSectionState={setScheduleSection} onStatus={status=>setRow(old=>old && old.status!==status?{...old,status}:old)}/>
+        </Box>
+        <Box hidden={view!=="payments"} display={view==="payments"?"block":"none"} minW={0}>
+          <SimpleGrid columns={{base:2,sm:3}} gap={2} bg="#f3f8f6" border="1px solid #e2e8e7" borderRadius="8px" p={3} mb={3}><Info label="Valor contratado">{money(row.amount)}</Info><Info label="Recebido líquido">{financial?money(financial.received):"—"}</Info><Info label={row.status==="cancelled"?"Saldo a cobrar":"Em aberto"}>{financial?money(financial.outstanding):"—"}</Info></SimpleGrid>
+          {locks.payments&&!busy&&<Text role="status" fontSize="12px" color="#795318" mb={2}>Confira a operação pendente em Aulas e agendamentos antes de registrar um recebimento.</Text>}
+          <PrivateLessonPaymentPanel key={`payment-${detailRevision}`} pkg={row} onBusy={setPaymentBusy} onChanged={onChanged} onFinancial={updateFinancial} onSectionState={setPaymentSection} disabled={locks.payments}/>
+        </Box>
+        </>}
+      </Dialog.Body><Dialog.Footer borderTop="1px solid #e5ece9" px={4} py={3} flexShrink={0} justifyContent="space-between" gap={2}><Box ref={setCancelActionTarget} hidden={view!=="details"} display={view==="details"?"block":"none"}/><Box flex="1"/>{view==="details"?<Button size="sm" bg="#064e43" color="white" disabled={busy} onClick={onClose}>Fechar</Button>:<Button size="sm" variant="outline" color="#064e43" disabled={busy} onClick={()=>navigate("details")}>Voltar aos detalhes</Button>}</Dialog.Footer>
     </Dialog.Content></Dialog.Positioner></Portal>
   </Dialog.Root>;
 }

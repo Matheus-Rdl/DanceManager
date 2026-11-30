@@ -10,15 +10,16 @@ import { buildCancellationPayload } from "./privateLessonCancellationView.js";
 
 /* EN: Preview before cancellation; on uncertain response retry the same request or reopen the package to verify.
    PT: Prévia antes do cancelamento; em resposta incerta, repete a operação ou reabre o pacote para conferir. */
-export default function PrivateLessonCancellationPanel({pkg,disabled,onBusy,onCancelled,actionTarget}) {
+export default function PrivateLessonCancellationPanel({pkg,disabled,onBusy,onCancelled,actionTarget,onAttention}) {
   const [preview,setPreview]=useState(null),[reason,setReason]=useState(""),[error,setError]=useState(""),[pending,setPending]=useState(null),[busy,setBusy]=useState(false);
   const running=useRef(false), contentRef=useRef(null);
   useEffect(()=>{if(preview||error)contentRef.current?.scrollIntoView?.({block:"nearest"});},[preview,error]);
+  useEffect(()=>{onAttention?.(!!pending);},[pending,onAttention]);
   const checkJournals=()=>{if(paymentJournal(window.sessionStorage,pkg.id).read()||scheduleJournal(window.sessionStorage,pkg.id).read())throw new Error("Confira as operações pendentes de pagamento ou agenda antes de cancelar.");};
   const run=async fn=>{if(running.current||disabled)return;running.current=true;setBusy(true);onBusy?.(true);setError("");try{await fn();}catch(err){setError(err.message||"Não foi possível processar o cancelamento.");}finally{running.current=false;setBusy(false);onBusy?.(false);}};
   const open=()=>run(async()=>{checkJournals();setPreview(await service.previewCancellation(pkg.id));});
   const submit=e=>{e.preventDefault();return run(async()=>{checkJournals();const data=pending??buildCancellationPayload(preview,reason,globalThis.crypto.randomUUID());setPending(data);try{const result=await service.cancelPackage(pkg.id,data);setPending(null);setPreview(null);onCancelled(result);}catch(err){if(!pending&&[400,403,404,409,422].includes(err.status)){setPending(null);setPreview(null);throw err;}throw new Error("Cancelamento não confirmado. Confira os detalhes ou reenvie a mesma operação. "+(err.message||""));}});};
-  if(pkg.status==="cancelled")return <Box borderTop="1px solid #e5ece9" pt={3}><Heading fontSize="15px" color="#a62e38">Pacote cancelado</Heading>{pkg.cancelledAt&&<Text fontSize="12px" mt={1}>{displayLessonTime(pkg.cancelledAt)}</Text>}<Text fontSize="12px" whiteSpace="pre-wrap" overflowWrap="anywhere">Motivo: {pkg.cancellationReason||"Não informado"}</Text><Text fontSize="11px" color="#607873">Recebimentos anteriores preservados. Créditos restantes indisponíveis.</Text></Box>;
+  if(pkg.status==="cancelled")return <Box borderTop="1px solid #e5ece9" pt={3}><Heading fontSize="15px" color="#a62e38">Pacote cancelado</Heading>{pkg.cancelledAt&&<Text fontSize="12px" mt={1}>{displayLessonTime(pkg.cancelledAt)}</Text>}<Text fontSize="12px" whiteSpace="pre-wrap" overflowWrap="anywhere">Motivo: {pkg.cancellationReason||"Não informado"}</Text><Text fontSize="11px" color="#607873">Recebimentos anteriores preservados. Aulas restantes indisponíveis.</Text></Box>;
   if(pkg.status!=="active")return null;
   const action=!preview?<Button type="button" size="sm" colorPalette="red" variant="outline" disabled={disabled||busy} loading={busy} onClick={open}>Cancelar pacote</Button>:null;
   return <>

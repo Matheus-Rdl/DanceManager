@@ -19,3 +19,18 @@ export function receiptDescription(pkg,summary) {
   if(!f)return "Resumo financeiro indisponível";
   return `${f.count} pagamento(s) · ${money(f.received)} líquido(s) · ${f.status}${f.refundCount?` · ${f.refundCount} devolução(ões)`:""}`;
 }
+
+/* Apenas uma tela do diálogo por vez. Não navega durante gravações. */
+export function nextDetailView(current,target,{busy=false,cancelPending=false}={}) {
+  const views=["details","schedule","payments"];
+  if(!views.includes(current)||!views.includes(target)||busy||(cancelPending&&target!=="details"))return current;
+  return target;
+}
+/* Se houver duas operações antigas pendentes, ambas continuam recuperáveis. */
+export function detailPanelLocks({scheduleBusy=false,paymentBusy=false,cancelBusy=false,schedulePending=false,paymentPending=false,cancelPending=false}={}) {
+  return {
+    schedule:paymentBusy||cancelBusy||cancelPending||(paymentPending&&!schedulePending),
+    payments:scheduleBusy||cancelBusy||cancelPending||(schedulePending&&!paymentPending),
+    cancellation:paymentBusy||scheduleBusy||schedulePending||paymentPending
+  };
+}

@@ -1,6 +1,6 @@
 import { brazilPaymentDate } from "../../models/privateLessonPaymentRules.js";
 import { isValidLessonDate } from "../../models/privateLessonRules.js";
-import { lessonError, lessonId, lessonSummary, scheduleBatchFields, sameBatchRequest, findScheduleConflicts, statusFields, validateStatusTransition, rescheduleFields, cancellationFields, cancellationPreview } from "./privateLessonsRules.js";
+import { lessonError, lessonId, lessonSummary, scheduleBatchFields, sameBatchRequest, findScheduleConflicts, statusFields, validateStatusTransition, rescheduleFields, cancellationFields, cancellationPreview, validateNewLessonInterval } from "./privateLessonsRules.js";
 
 /* EN: Calendar lock serializes school-wide bookings; package lock protects credits and financial/lifecycle edits.
    PT: Bloqueio da agenda serializa reservas da escola; bloqueio do pacote protege créditos e alterações financeiras/de situação. */
@@ -45,6 +45,7 @@ export default class PrivateLessonsDataAccess {
           result = response(previous, summary, true);
           return;
         }
+        rows.forEach(validateNewLessonInterval);
         if (pkg.status !== "active") throw lessonError("Somente pacotes ativos permitem novos agendamentos.", 409);
         if (!isValidLessonDate(pkg.contractedOn) || rows.some(row => brazilPaymentDate(new Date(row.startsAt)) < pkg.contractedOn)) throw lessonError("A aula não pode anteceder a data de contratação.");
         if (summary.availableToSchedule < rows.length) throw lessonError("Não há aulas disponíveis suficientes para agendar.", 409);
@@ -100,6 +101,7 @@ export default class PrivateLessonsDataAccess {
             result = response(replay, summary, pkg.status, true, original);
             return;
           }
+          validateNewLessonInterval(fields);
           if (pkg.status !== "active" || !["scheduled", "absent"].includes(original.status)) throw lessonError("Somente aulas agendadas ou faltas de pacotes ativos podem ser reagendadas.", 409);
           if (lessons.some(row => row.rescheduledFromId === targetId)) throw lessonError("Esta aula já possui um reagendamento. Consulte a aula substituta.", 409);
           if (original.status === "absent" && summary.availableToSchedule < 1) throw lessonError("Não há aulas disponíveis para reagendar.", 409);

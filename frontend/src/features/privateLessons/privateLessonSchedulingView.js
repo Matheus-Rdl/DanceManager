@@ -27,6 +27,34 @@ export function localToUTC(value) {
 export function defaultEnd(start, minutes=60) {
   try { return schoolLocal(Date.parse(localToUTC(start))+minutes*60000); } catch { return ""; }
 }
+export const MAX_LESSON_MINUTES = 240;
+export function validateNewLessonInterval(startsAt,endsAt) {
+  if(schoolLocal(startsAt).slice(0,10)!==schoolLocal(endsAt).slice(0,10)) throw new Error("A aula deve começar e terminar no mesmo dia.");
+  const minutes=(Date.parse(endsAt)-Date.parse(startsAt))/60000;
+  if(minutes<=0) throw new Error("O horário final deve ser posterior ao inicial.");
+  if(minutes>MAX_LESSON_MINUTES) throw new Error("A duração máxima de uma aula é de 4 horas.");
+  return minutes;
+}
+export function sameDayEnd(date,time,minutes=60) {
+  if(!date||!time)return "";
+  const end=defaultEnd(`${date}T${time}`,minutes);
+  return end.slice(0,10)===date?end.slice(11):"";
+}
+export function durationLabel(minutes) {
+  const days=Math.floor(minutes/1440), hours=Math.floor(minutes%1440/60), rest=minutes%60;
+  return [days?`${days}d`:null,hours?`${hours}h`:null,rest?`${Number(rest.toFixed(2))}min`:null].filter(Boolean).join(" ")||"0min";
+}
+export function displayLessonInterval(start,end) {
+  const a=schoolLocal(start),b=schoolLocal(end),duration=durationLabel((Date.parse(end)-Date.parse(start))/60000);
+  const time=v=>v.slice(11).replace(":","h");
+  return {date:a.slice(8,10)+"/"+a.slice(5,7)+"/"+a.slice(0,4),time:a.slice(0,10)===b.slice(0,10)?`${time(a)} – ${time(b)} · ${duration}`:`${time(a)} – ${displayLessonTime(end)} · ${duration}`};
+}
+export function initialScheduleForm(lesson=null) {
+  if(!lesson)return {date:"",startTime:"",endTime:"",mode:"single",count:"1",notes:""};
+  const start=schoolLocal(lesson.startsAt),end=schoolLocal(lesson.endsAt);
+  let valid=true;try{validateNewLessonInterval(lesson.startsAt,lesson.endsAt);}catch{valid=false;}
+  return {date:start.slice(0,10),startTime:start.slice(11),endTime:valid?end.slice(11):sameDayEnd(start.slice(0,10),start.slice(11)),mode:"single",count:"1",notes:lesson.notes??""};
+}
 export function displayLessonTime(instant) {
   const local=schoolLocal(instant); return `${local.slice(8,10)}/${local.slice(5,7)}/${local.slice(0,4)} às ${local.slice(11)}`;
 }
@@ -55,6 +83,10 @@ export function buildSchedulePayload(form,pkg,data,target,requestId) {
   if(!Number.isSafeInteger(count)||count<1||count>100||(!target&&count>data.availableToSchedule)) throw new Error("Quantidade acima do limite disponível (máximo de 100 por operação).");
   const startsAt=localToUTC(form.start),endsAt=localToUTC(form.end);
   if(startsAt>=endsAt||form.start.slice(0,10)<pkg.contractedOn) throw new Error("O término deve ser posterior ao início e a aula não pode anteceder a contratação.");
+  for(let i=0;i<count;i++) {
+    const shift=i*604800000;
+    validateNewLessonInterval(new Date(Date.parse(startsAt)+shift).toISOString(),new Date(Date.parse(endsAt)+shift).toISOString());
+  }
   if(typeof form.notes!=="string"||form.notes.trim().length>1000) throw new Error("Observações devem ter até 1000 caracteres.");
   return {requestId,startsAt,endsAt,notes:form.notes.trim(),allowConflicts:false,...(count>1?{count}:{})};
 }

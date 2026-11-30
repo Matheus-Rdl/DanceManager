@@ -191,3 +191,34 @@ test("cancel package preserves completed absences receipts and other packages",a
 test("stale preview and completed package are rejected",async()=>{const f=fixture(),a=f.access();await a.schedule(packageId,body());await assert.rejects(a.cancelPackage(packageId,cancelBody()),{statusCode:409});assert.equal(f.state().pkg.status,"active");f.state().pkg.status="completed";await assert.rejects(a.previewCancellation(packageId),{statusCode:409});await assert.rejects(a.cancelPackage(packageId,cancelBody(1)),{statusCode:409});});
 test("cancellation rolls back package if lesson write fails",async()=>{const f=fixture();f.state().lessons.push(existing(2,"scheduled"));f.calls.failLessonUpdate=true;const before=clone(f.state());await assert.rejects(f.access().cancelPackage(packageId,cancelBody()),/write failed/);assert.deepEqual(f.state(),before);assert.equal(f.calls.ended,1);});
 test("cancellation is isolated by school",async()=>{const f=fixture();await assert.rejects(f.access("other").previewCancellation(packageId),{statusCode:404});await assert.rejects(f.access("other").cancelPackage(packageId,cancelBody()),{statusCode:404});assert.equal(f.state().pkg.status,"active");});
+
+/* EN: New duration policy must not rewrite or invalidate previously stored lessons.
+   PT: Nova regra não reescreve nem invalida aulas já gravadas. */
+test("new lessons accept four hours but reject longer or cross-day intervals",async()=>{
+  const f=fixture(),x=f.access();
+  await assert.rejects(x.schedule(packageId,body(10,{endsAt:"2026-11-26T21:01:00.000Z",allowConflicts:true})),/4 horas/);
+  await assert.rejects(x.schedule(packageId,body(10,{startsAt:"2026-11-27T02:30:00.000Z"})),/mesmo dia/);
+  assert.equal(f.state().calendarVersion,0);assert.equal(f.calls.creates,0);
+  const result=await x.schedule(packageId,body(10,{endsAt:"2026-11-26T21:00:00.000Z"}));assert.equal(result.summary.scheduledCount,1);
+  await x.schedule(packageId,body(11,{startsAt:"2026-11-26T23:30:00.000Z",endsAt:"2026-11-27T00:30:00.000Z"}));
+});
+test("invalid recurring durations are rejected atomically even with conflict permission",async()=>{
+  const f=fixture();await assert.rejects(f.access().scheduleRecurring(packageId,body(10,{count:2,endsAt:"2026-12-04T18:00:00.000Z",allowConflicts:true})),/mesmo dia/);
+  assert.equal(f.state().lessons.length,0);assert.equal(f.state().pkg.__v,0);assert.equal(f.state().calendarVersion,0);
+});
+test("legacy long lesson can be read and replayed without allowing a new invalid booking",async()=>{
+  const f=fixture(),x=f.access(),end="2026-12-04T18:00:00.000Z";
+  f.state().lessons.push(existing(10,"scheduled",{endsAt:end}));
+  assert.equal((await x.list(packageId)).lessons[0].endsAt,end);
+  assert.equal((await x.schedule(packageId,body(10,{endsAt:end}))).replayed,true);
+  await assert.rejects(x.schedule(packageId,body(11,{endsAt:end,allowConflicts:true})),/mesmo dia/);
+  assert.equal(f.state().lessons.length,1);assert.equal(f.calls.creates,0);
+});
+test("rescheduling a legacy long lesson requires a valid new interval and preserves history",async()=>{
+  const f=fixture(),x=f.access(),end="2026-12-04T18:00:00.000Z";
+  f.state().lessons.push(existing(2,"scheduled",{endsAt:end}));
+  await assert.rejects(x.reschedule(packageId,id(2),body(10,{allowConflicts:true})),/mesmo dia/);
+  assert.equal(f.state().lessons[0].status,"scheduled");
+  const result=await x.reschedule(packageId,id(2),body(10,{endsAt:"2026-11-26T18:00:00.000Z"}));
+  assert.equal(result.previousLesson.endsAt,end);assert.equal(result.previousLesson.status,"cancelled");assert.equal(result.lesson.endsAt,"2026-11-26T18:00:00.000Z");
+});

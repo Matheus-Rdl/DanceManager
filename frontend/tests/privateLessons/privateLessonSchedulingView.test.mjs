@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSchedulePayload, conflictDetails, defaultEnd, lessonActions, localToUTC, schoolLocal, scheduleJournal, validateLessonList, validateScheduleResult } from "../../src/features/privateLessons/privateLessonSchedulingView.js";
+import { buildSchedulePayload, conflictDetails, defaultEnd, lessonActions, localToUTC, schoolLocal, scheduleJournal, validateLessonList, validateScheduleResult, sameDayEnd, displayLessonInterval, initialScheduleForm } from "../../src/features/privateLessons/privateLessonSchedulingView.js";
 import { createPrivateLessonPackagesService } from "../../src/services/privateLessonPackagesServices.js";
 const id="11111111-1111-4111-8111-111111111111", requestId="22222222-2222-4222-8222-222222222222", lessonId="33333333-3333-4333-8333-333333333333";
 const pkg={id,contractedOn:"2026-11-01"};
@@ -26,3 +26,21 @@ test("conflict response retains details; no automatic retry",async()=>{let calls
 test("status and rescheduling use exact endpoints",async()=>{const status={kind:"status",lessonId,data:{status:"completed"}},reschedule={kind:"reschedule",lessonId,data:payload};for(const [operation,path,method,row] of [[status,"status","PATCH",{...result,lesson:{...lesson,status:"completed"}}],[reschedule,"reschedule","POST",{...result,lesson:{...result.lesson,rescheduledFromId:lessonId}}]]){const svc=createPrivateLessonPackagesService({base:"/api",fetcher:async(url,opts)=>{assert.equal(url,`/api/private-lesson-packages/${id}/lessons/${lessonId}/${path}`);assert.equal(opts.method,method);assert.deepEqual(JSON.parse(opts.body),operation.data);return response({success:true,body:row});}});assert.deepEqual(await svc.mutateLesson(id,operation),row);}});
 test("recurring response must contain every weekly lesson",async()=>{const recurring={kind:"recurring",data:{...payload,count:2}},first={...result.lesson,seriesId:requestId,seriesIndex:0,seriesCount:2},second={...first,id:lessonId,seriesIndex:1,startsAt:"2026-12-08T17:00:00.000Z",endsAt:"2026-12-08T18:00:00.000Z"};const row={...result,lessons:[first,second]};const svc=createPrivateLessonPackagesService({base:"/api",fetcher:async(url,opts)=>{assert.equal(url,`/api/private-lesson-packages/${id}/lessons/recurring`);assert.deepEqual(JSON.parse(opts.body),recurring.data);return response({success:true,body:row});}});assert.equal(await svc.mutateLesson(id,recurring),row);assert.throws(()=>validateScheduleResult({...row,lessons:[first]},id,recurring));});
 test("malformed successes never confirm a new operation",()=>{assert.throws(()=>validateScheduleResult({...result,lesson:{...result.lesson,notes:"different"}},id,op));assert.throws(()=>validateScheduleResult({...result,lesson:{...result.lesson,id:lessonId}},id,op));});
+
+test("single local date permits four hours and rejects cross-midnight or longer sessions",()=>{
+  assert.equal(buildSchedulePayload({...form,end:"2026-12-01T18:00"},pkg,data,null,requestId).endsAt,"2026-12-01T21:00:00.000Z");
+  for(const end of ["2026-12-01T18:01","2026-12-02T00:00"])assert.throws(()=>buildSchedulePayload({...form,end},pkg,data,null,requestId));
+  assert.equal(buildSchedulePayload({...form,start:"2026-12-01T20:30",end:"2026-12-01T21:30"},pkg,data,null,requestId).endsAt,"2026-12-02T00:30:00.000Z");
+});
+test("automatic one-hour end never crosses local midnight",()=>{
+  assert.equal(sameDayEnd("2026-12-01","19:00"),"20:00");assert.equal(sameDayEnd("2026-12-01","23:30"),"");assert.equal(sameDayEnd("","19:00"),"");
+});
+test("legacy long records remain readable and replacement defaults to one hour",()=>{
+  const old={...lesson,endsAt:"2026-11-29T18:00:00.000Z"};
+  assert.equal(validateLessonList({...data,lessons:[old]},id).lessons[0],old);
+  assert.equal(initialScheduleForm(old).endTime,"15:00");assert.equal(initialScheduleForm({...lesson,endsAt:"2026-11-20T18:30:00.000Z"}).endTime,"15:30");
+});
+test("history shows one date for same-day sessions and preserves legacy ending dates",()=>{
+  assert.deepEqual(displayLessonInterval(lesson.startsAt,lesson.endsAt),{date:"20/11/2026",time:"14h00 – 15h00 · 1h"});
+  assert.match(displayLessonInterval(lesson.startsAt,"2026-11-29T18:00:00.000Z").time,/29\/11\/2026.*9d 1h/);
+});
