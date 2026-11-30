@@ -1,5 +1,6 @@
 //Components
 import StudentProfileHeader from "../../../components/StudentProfileHeader";
+import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader";
 import StudentNavigation from "../../../components/StudentNavigation";
 import { useEffect, useState } from "react";
 import {
@@ -36,7 +37,7 @@ import {
   formatRG,
   formatProperNoun,
 } from "../../../utils/formatters";
-import { FiArrowLeft, FiCalendar, FiCheck, FiFileText } from "react-icons/fi";
+import { FiCalendar, FiCheck, FiFileText } from "react-icons/fi";
 // ============================================================
 // COMPONENTE
 // ============================================================
@@ -950,27 +951,13 @@ export default function PeopleManagementContracts() {
   return (
     <VStack gap={3} align="stretch" w="100%" minW={0} bg="var(--app-background)" paddingRight={4}>
       {/* TÍTULO */}
-      <Flex justify="space-between" align={{ base: "flex-start", md: "center" }} gap={3} wrap="wrap">
-        <Flex>
-          <Button onClick={() => navigate(-1)} alignSelf="flex-start" variant="ghost" h="34px" px="4px" color="#174f4a" fontSize="12px" fontWeight="600" borderRadius="6px">
-            <FiArrowLeft /> Voltar
-          </Button>
-          <Flex align="center" gap={3} marginLeft={12}>
-            <Flex w="36px" h="36px" borderRadius="full" bg="#0b6b5b" color="white" align="center" justify="center" flexShrink={0}>
-              <LuFileText size={18} />
-            </Flex>
-            <Box>
-              <Heading as="h1" fontSize={{ base: "16px", md: "20px" }} fontWeight="700" lineHeight="1.1" color="#062f2b">
-                Contratos
-              </Heading>
-              <Text fontSize="11px" color="#60777c">
-                Gerencie os contratos do aluno
-              </Text>
-            </Box>
-          </Flex>
-        </Flex>
-        <Button size="sm" h="36px" px={4} bg="#064e43" color="white" borderRadius="8px" fontSize="12px" fontWeight="700" _hover={{ bg: "#043f37" }} onClick={handleNewContract} disabled={!!activeContract || contractsLoading}><LuPlus /> Novo contrato</Button>
-      </Flex>
+      <StudentPageHeader
+        title="Contratos"
+        subtitle="Gerencie os contratos do aluno"
+        icon={LuFileText}
+        onBack={() => navigate(-1)}
+        actions={<StudentPageAction onClick={handleNewContract} disabled={!!activeContract || contractsLoading}><LuPlus /> Novo contrato</StudentPageAction>}
+      />
 
       <StudentProfileHeader
         userId={userId}

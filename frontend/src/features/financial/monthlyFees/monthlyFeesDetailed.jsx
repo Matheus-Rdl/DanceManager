@@ -1,5 +1,6 @@
 //Components
 import StudentProfileHeader from "../../../components/StudentProfileHeader";
+import StudentPageHeader from "../../../components/StudentPageHeader";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -8,7 +9,7 @@ import {
   Table, Text, VStack
 } from "@chakra-ui/react";
 import {
-  FiAlertCircle, FiArrowLeft, FiCalendar, FiCheck,
+  FiAlertCircle, FiCalendar, FiCheck,
   FiClock, FiCreditCard, FiFileText, FiPlus, FiX, FiEdit2, FiRotateCcw, FiList
 } from "react-icons/fi";
 import monthlyFeesServices from "../../../services/monthlyFeesServices";
@@ -266,24 +267,13 @@ export default function MonthlyFeesDetailed() {
   return (
     <VStack gap={3} align="stretch" width="100%" minW={0} bg="var(--app-background)" paddingRight={4}>
       {/* TÍTULO */}
-      <Flex>
-        <Button onClick={() => navigate(-1)} alignSelf="flex-start" variant="ghost" h="34px" px="4px" color="#174f4a" fontSize="12px" fontWeight="600" borderRadius="6px">
-          <FiArrowLeft /> Voltar
-        </Button>
-        <Flex align="center" gap={3} marginLeft={12}>
-          <Flex w="36px" h="36px" borderRadius="full" bg="#0b6b5b" color="white" align="center" justify="center" flexShrink={0}>
-            <FiCalendar size={18} />
-          </Flex>
-          <Box>
-            <Heading as="h1" fontSize={{ base: "16px", md: "20px" }} fontWeight="700" lineHeight="1.1" color="#062f2b">
-              Mensalidades
-            </Heading>
-            <Text fontSize="11px" color="#60777c">
-              Acompanhamento financeiro do aluno
-            </Text>
-          </Box>
-        </Flex>
-      </Flex>
+      <StudentPageHeader
+        title="Mensalidades"
+        subtitle="Acompanhamento financeiro do aluno"
+        icon={FiCalendar}
+        onBack={() => navigate(-1)}
+      />
+
       <StudentProfileHeader
         userId={studentId}
         activeTab="Mensalidades"
