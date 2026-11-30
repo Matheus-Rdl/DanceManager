@@ -3,7 +3,7 @@ import { displayLessonTime, schoolLocal } from "./privateLessonSchedulingView.js
 import PrivateLessonCancellationPanel from "./PrivateLessonCancellationPanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Input, Portal, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
-import { FiCalendar, FiCheckCircle, FiDollarSign, FiEye, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiUsers } from "react-icons/fi";
+import { FiCalendar, FiCheckCircle, FiChevronRight, FiDollarSign, FiEye, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiUsers } from "react-icons/fi";
 import { summarizeFinancialPackages, paymentStatusLabel } from "./privateLessonFinancialView.js";
 import PrivateLessonSchedulePanel from "./PrivateLessonSchedulePanel.jsx";
 import PrivateLessonPaymentPanel from "./PrivateLessonPaymentPanel.jsx";
@@ -18,6 +18,31 @@ function StatCard({ icon: Icon, title, value, caption }) {
     <HStack gap={2} mb={3}><Flex flexShrink={0} w="29px" h="29px" align="center" justify="center" borderRadius="full" color="#0a7650" bg="#eff9f3"><Icon size={17}/></Flex><Text fontSize={{base:"11px",md:"12px"}} fontWeight="600" color="#213b33">{title}</Text></HStack>
     <Heading fontSize={{base:"18px",md:"21px"}} color="#075749" fontWeight="800" overflowWrap="anywhere">{value}</Heading>
     <Text mt={2} fontSize="10px" color="#607873">{caption}</Text>
+  </Box>;
+}
+/* Indicadores do perfil no mesmo padrão compacto de Mensalidades. */
+function ProfileStatCard({ icon: Icon, title, value, caption, color, bg }) {
+  return <Flex p={3} gap={2} bg={bg} border="1px solid #e2e8e7" borderRadius="8px" align="flex-start" minW={0}>
+    <Flex color={color} mt={1} flexShrink={0}><Icon size={18}/></Flex>
+    <Box minW={0}><Text fontSize="10px" color="#60777c">{title}</Text><Text fontSize="20px" fontWeight="800" color={color} overflowWrap="anywhere">{value}</Text><Text fontSize="10px" color="#60777c">{caption}</Text></Box>
+  </Flex>;
+}
+/* Os invólucros só alteram o layout do perfil, não o módulo geral. */
+function ProfileContent({ profile, children }) {
+  if (!profile) return <>{children}</>;
+  return <Box bg="white" border="1px solid #d7e2df" borderRadius="8px" overflow="hidden" minW={0}>
+    <Flex align="center" px={4} py={3} borderBottom="1px solid #e6ecea"><Heading as="h2" fontSize="16px" color="#062f2b">Informações das aulas particulares</Heading></Flex>
+    <VStack align="stretch" gap={3} p={3}>{children}</VStack>
+  </Box>;
+}
+function PackagesSection({ profile, count, total, children }) {
+  if (!profile) return <>{children}</>;
+  return <Box border="1px solid #e2e8e7" borderRadius="8px" minW={0} overflow="hidden">
+    <Flex align="center" justify="space-between" gap={2} wrap="wrap" px={4} py={3} borderBottom="1px solid #e6ecea">
+      <Heading as="h3" fontSize="16px" color="#062f2b">Pacotes contratados</Heading>
+      {count !== null && <Text fontSize="11px" color="#60777c" role="status">{count} de {total} pacotes</Text>}
+    </Flex>
+    <VStack align="stretch" gap={3} p={3}>{children}</VStack>
   </Box>;
 }
 function StatusBadge({ status }) {
@@ -113,61 +138,73 @@ export default function PrivateLessonsPage({ participantId, renderProfileHeader 
         <Box><Heading fontSize={{base:"18px",md:"22px"}} color="#062f2b">Aulas particulares</Heading><Text fontSize="11px" color="#607873">{profile ? "Acompanhe os pacotes e aulas deste aluno" : "Acompanhe os pacotes contratados e seus participantes"}</Text></Box></HStack>
       <Flex gap={2} wrap="wrap"><Button size="sm" variant="outline" onClick={reload} disabled={loading}><FiRefreshCw/> Atualizar</Button><Button size="sm" bg="#0b6b5b" color="white" disabled={loading || !!error} onClick={openPurchase}><FiPlus/> Novo pacote</Button></Flex>
     </Flex>}
-    {notice && <Text role="status" fontSize="12px" color="#315650">{notice}</Text>}
-    {profile ? <>
-      <SimpleGrid columns={{base:2,xl:4}} gap={3}>
-        <StatCard icon={FiLayers} title="Pacotes ativos" value={showSummary ? summary.active : "—"} caption="Contratações em andamento"/>
-        <StatCard icon={FiCheckCircle} title="Aulas realizadas" value={showSummary ? profileSummary.completed : "—"} caption="Inclui histórico de pacotes encerrados"/>
-        <StatCard icon={FiCalendar} title="Aulas restantes" value={showSummary ? profileSummary.remaining : "—"} caption={showSummary ? `${profileSummary.available} livres · ${profileSummary.scheduled} agendadas` : "Inclui aulas agendadas"}/>
-        <StatCard icon={FiDollarSign} title="Valor em aberto" value={showSummary && financial.data ? money(financial.data.outstanding) : "—"} caption="Valor integral dos pacotes, inclusive compartilhados"/>
+    <ProfileContent profile={profile}>
+      {notice && <Text role="status" fontSize="12px" color="#315650">{notice}</Text>}
+      {profile ? <>
+        <SimpleGrid columns={{base:1,sm:2,lg:4}} gap={3}>
+          <ProfileStatCard icon={FiLayers} title="Pacotes ativos" value={showSummary ? summary.active : "—"} caption="Em andamento" color="#174f4a" bg="#f6f9f8"/>
+          <ProfileStatCard icon={FiCheckCircle} title="Aulas realizadas" value={showSummary ? profileSummary.completed : "—"} caption="Total realizadas" color="#14833b" bg="#f5fbf7"/>
+          <ProfileStatCard icon={FiCalendar} title="Aulas restantes" value={showSummary ? profileSummary.remaining : "—"} caption={showSummary ? `${profileSummary.available} livres · ${profileSummary.scheduled} agendadas` : "Inclui aulas agendadas"} color="#d98900" bg="#fffaf0"/>
+          <ProfileStatCard icon={FiDollarSign} title="Valor em aberto" value={showSummary && financial.data ? money(financial.data.outstanding) : "—"} caption="Saldo pendente" color="#d9343a" bg="#fff5f5"/>
+        </SimpleGrid>
+        <Box as="details" fontSize="11px" color="#60777c">
+          <Box as="summary" cursor="pointer" w="fit-content" fontWeight="600">Sobre os indicadores e filtros</Box>
+          <Text mt={1}>Pacotes compartilhados aparecem em cada participante, mas têm uma única cobrança. Os valores representam a contratação integral, inclusive quando compartilhada. Aulas realizadas incluem o histórico dos pacotes encerrados.</Text>
+          <Text mt={1}>Os indicadores acompanham os filtros. O período filtra a contratação, não a data do recebimento. Para fluxo de caixa por data, consulte o Financeiro.</Text>
+        </Box>
+      </> : <><SimpleGrid columns={{base:2,xl:4}} gap={3}>
+        <StatCard icon={FiLayers} title="Pacotes contratados" value={showSummary ? summary.count : "—"} caption="Todos os pacotes no filtro"/>
+        <StatCard icon={FiCheckCircle} title="Pacotes ativos" value={showSummary ? summary.active : "—"} caption="Contratações em andamento"/>
+        <StatCard icon={FiUsers} title="Participantes ativos" value={showSummary ? summary.participants : "—"} caption="Pessoas distintas em pacotes ativos"/>
+        <StatCard icon={FiDollarSign} title="Valor contratado" value={showSummary ? money(summary.contractedAmount) : "—"} caption="Ativos e concluídos; não é valor recebido"/>
       </SimpleGrid>
-      {showSummary && <Text fontSize="11px" color="#607873">Pacotes compartilhados aparecem em cada participante, mas têm uma única cobrança. Os indicadores acompanham os filtros.</Text>}
-    </> : <><SimpleGrid columns={{base:2,xl:4}} gap={3}>
-      <StatCard icon={FiLayers} title="Pacotes contratados" value={showSummary ? summary.count : "—"} caption="Todos os pacotes no filtro"/>
-      <StatCard icon={FiCheckCircle} title="Pacotes ativos" value={showSummary ? summary.active : "—"} caption="Contratações em andamento"/>
-      <StatCard icon={FiUsers} title="Participantes ativos" value={showSummary ? summary.participants : "—"} caption="Pessoas distintas em pacotes ativos"/>
-      <StatCard icon={FiDollarSign} title="Valor contratado" value={showSummary ? money(summary.contractedAmount) : "—"} caption="Ativos e concluídos; não é valor recebido"/>
-    </SimpleGrid>
-    <SimpleGrid columns={{base:2,xl:3}} gap={3}>
-      <StatCard icon={FiDollarSign} title="Recebido líquido" value={showSummary && financial.data ? money(financial.data.received) : "—"} caption="Recebimentos menos devoluções nos pacotes filtrados"/>
-      <StatCard icon={FiDollarSign} title="Valor em aberto" value={showSummary && financial.data ? money(financial.data.outstanding) : "—"} caption="Pacotes ativos e concluídos"/>
-      <StatCard icon={FiLayers} title="Pacotes com pendência" value={showSummary && financial.data ? financial.data.pendingCount : "—"} caption="Ativos e concluídos com saldo"/>
-    </SimpleGrid>
-    </>}
-    {showSummary && financial.error && <Text role="alert" color="#b4232b" fontSize="12px">{financial.error}</Text>}
-    <Text fontSize="11px" color="#607873">O período filtra a contratação, não a data do recebimento. Para fluxo de caixa por data, consulte o Financeiro.</Text>
-    <HStack gap={3} px={1} mt={2}><Flex w="38px" h="38px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="12px" align="center" justify="center"><FiLayers size={20}/></Flex><Box><Heading as="h2" fontSize={{base:"19px",md:"23px"}} color="#075749" fontWeight="800">Pacotes contratados</Heading><Text fontSize="12px" color="#607873">Os indicadores acompanham os filtros selecionados.</Text></Box></HStack>
-    <Flex bg="white" border="1px solid #dbe6e2" borderRadius="10px" p={3} gap={3} align="end" wrap="wrap">
-      <Box flex="1 1 200px" minW={0}><Text as="label" htmlFor="private-search" fontSize="11px" fontWeight="600" color="#315650">Buscar</Text><HStack px={2} border="1px solid #cfd9d7" borderRadius="8px" gap={2}><FiSearch color="#78918b"/><Input id="private-search" value={filters.search} onChange={e => change("search", e.target.value)} placeholder="Aluno, matrícula ou pacote" h="36px" border="none" px={0} fontSize="12px"/></HStack></Box>
-      <Box flex="1 1 140px"><Text as="label" htmlFor="private-status" fontSize="11px" fontWeight="600" color="#315650">Situação</Text><Box as="select" id="private-status" display="block" w="100%" h="38px" px={2} border="1px solid #cfd9d7" borderRadius="8px" fontSize="12px" bg="white" value={filters.status} onChange={e => change("status", e.target.value)}><option value="all">Todas</option><option value="active">Ativos</option><option value="completed">Concluídos</option><option value="cancelled">Cancelados</option></Box></Box>
-      {[["from","Contratação de"],["to","Contratação até"]].map(([key,label]) => <Box key={key} flex="1 1 140px"><Text as="label" htmlFor={`private-${key}`} fontSize="11px" color="#315650" fontWeight="600">{label}</Text><Input id={`private-${key}`} type="date" value={filters[key]} onChange={e => change(key,e.target.value)} h="38px" fontSize="12px" borderColor="#cfd9d7"/></Box>)}
-      <Button size="sm" variant="outline" onClick={() => setFilters(emptyFilters())}>Limpar filtros</Button>
-    </Flex>
-    {!periodOK && <Text role="alert" fontSize="12px" color="#b4232b">A data inicial deve ser anterior ou igual à final.</Text>}
-    <Box bg="white" border="1px solid #dbe6e2" borderRadius="12px" overflow="hidden" boxShadow="0 3px 12px rgba(7,63,51,0.04)">
-      {loading ? <Flex align="center" justify="center" gap={2} p={8}><Spinner color="#075749"/><Text fontSize="12px">Carregando contratações...</Text></Flex> : error ? <VStack align="center" p={6}><Text role="alert" color="#b4232b" fontSize="13px" textAlign="center">{error}</Text><Button size="sm" variant="outline" onClick={reload}>Tentar novamente</Button></VStack> : !periodOK ? null : !visible.length ? <Box p={8} textAlign="center"><Text fontSize="13px" fontWeight="600" color="#315650">{rows.length ? "Nenhum pacote corresponde aos filtros." : "Nenhum pacote contratado."}</Text><Text mt={1} fontSize="12px" color="#607873">{rows.length ? "Altere os filtros para visualizar outras contratações." : "Os pacotes aparecerão aqui após a contratação."}</Text></Box> : profile ? <SimpleGrid columns={{base:1,lg:2}} gap={3} p={3}>
-        {visible.map(row=>{
-          const progress=100*row.schedule.completedCount/row.lessonCount;
-          return <Box key={row.id} border="1px solid #dbe6e2" borderRadius="8px" p={3} minW={0}>
-            <Flex justify="space-between" align="start" gap={2}><Box minW={0}><Text color="#075749" fontWeight="700" fontSize="14px" overflowWrap="anywhere">{row.name}</Text><Text fontSize="11px" color="#607873">Contratado em {displayDate(row.contractedOn)} · {row.planId ? "Padrão" : "Personalizado"}</Text></Box><StatusBadge status={row.status}/></Flex>
-            <Box my={3}><Text fontSize="11px" fontWeight="600" color="#315650" mb={1}>Participantes</Text><Participants row={row}/></Box>
-            <Flex justify="space-between" gap={2} wrap="wrap"><Text fontSize="11px" color="#315650">{row.schedule.completedCount} de {row.lessonCount} realizadas</Text><Text fontSize="11px" fontWeight="600" color="#075749">{Math.round(progress)}%</Text></Flex>
-            <Box h="7px" bg="#e7eceb" borderRadius="full" mt={1} overflow="hidden"><Box h="100%" bg="#09695b" w={`${progress}%`}/></Box>
-            <Text fontSize="11px" color="#607873" mt={1}>{row.schedule.scheduledCount} agendadas · {row.schedule.availableToSchedule} livres para agendar</Text>
-            <SimpleGrid columns={{base:2,sm:3}} gap={2} mt={3} pt={3} borderTop="1px solid #e5ece9"><Info label="Valor contratado">{money(row.amount)}</Info><Info label="Recebido líquido">{financial.data ? money(row.financial.paidAmount) : "—"}</Info><Info label="Em aberto">{financial.data && row.status!=="cancelled" ? money(row.financial.outstandingAmount) : "—"}</Info></SimpleGrid>
-            <Flex mt={3} justify="space-between" align="center" gap={2} wrap="wrap"><Text fontSize="11px" color="#506a67">Pagamento: {financial.data ? (row.status==="cancelled"?"Encerrado":paymentStatusLabel(row.financial.paymentStatus)) : "—"}</Text><Button size="xs" variant="outline" onClick={()=>setSelected(row.id)}><FiEye/> Detalhes</Button></Flex>
-          </Box>;
-        })}
-      </SimpleGrid> : <Box overflowX="auto"><Box as="table" w="100%" minW="1130px" fontSize="12px" style={{borderCollapse:"collapse"}}><thead><tr>{headers.map(title => <th scope="col" key={title} style={{...cell,background:"#f3f8f6",color:"#315650",fontWeight:700}}>{title}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={row.id} style={{borderTop:"1px solid #e5ece9"}}><td style={cell}><Text color="#075749" fontWeight="700" overflowWrap="anywhere">{row.name}</Text><Text fontSize="10px" color="#607873">{row.planId ? "Padrão" : "Personalizado"}</Text></td><td style={cell}><Participants row={row}/></td><td style={cell}>{displayDate(row.contractedOn)}</td><td style={cell}>{row.lessonCount}</td><td style={cell}>{money(row.amount)}</td><td style={cell}>{financial.data ? money(row.financial.paidAmount) : "—"}</td><td style={cell}>{financial.data && row.status!=="cancelled" ? money(row.financial.outstandingAmount) : "—"}</td><td style={cell}>{financial.data ? (row.status==="cancelled"?"Encerrado":paymentStatusLabel(row.financial.paymentStatus)) : "—"}</td><td style={cell}><StatusBadge status={row.status}/></td><td style={cell}><Button variant="ghost" size="xs" aria-label={`Ver detalhes de ${row.name}`} onClick={() => setSelected(row.id)}><FiEye/> Detalhes</Button></td></tr>)}</tbody></Box></Box>}
-    </Box>
-    {profile && showSummary && <Box bg="white" border="1px solid #dbe6e2" borderRadius="10px" p={3}>
-      <Heading as="h2" fontSize="16px" color="#075749" mb={2}>Próximas aulas</Heading>
-      {!profileSummary.upcoming.length ? <Text fontSize="12px" color="#607873">Nenhuma aula futura nos pacotes filtrados.</Text> : <VStack align="stretch" gap={2}>
-        {profileSummary.upcoming.map(l=><Flex key={`${l.packageId}:${l.id}`} borderTop="1px solid #e5ece9" pt={2} align="center" gap={2} wrap="wrap"><FiCalendar color="#075749"/><Box flex="1" minW="140px"><Text fontSize="13px" fontWeight="600">{displayLessonTime(l.startsAt)} – {schoolLocal(l.endsAt).slice(0,10)===schoolLocal(l.startsAt).slice(0,10)?schoolLocal(l.endsAt).slice(11):displayLessonTime(l.endsAt)}</Text><Text fontSize="11px" color="#607873">{l.packageName}</Text></Box><Button size="xs" variant="outline" onClick={()=>setSelected(l.packageId)}>Ver pacote</Button></Flex>)}
-      </VStack>}
-      <Text mt={2} fontSize="10px" color="#607873">Até cinco próximas aulas; histórico completo nos detalhes do pacote.</Text>
-    </Box>}
-    {showSummary && <Text fontSize="11px" color="#607873" role="status">{visible.length} de {rows.length} pacotes</Text>}
+      <SimpleGrid columns={{base:2,xl:3}} gap={3}>
+        <StatCard icon={FiDollarSign} title="Recebido líquido" value={showSummary && financial.data ? money(financial.data.received) : "—"} caption="Recebimentos menos devoluções nos pacotes filtrados"/>
+        <StatCard icon={FiDollarSign} title="Valor em aberto" value={showSummary && financial.data ? money(financial.data.outstanding) : "—"} caption="Pacotes ativos e concluídos"/>
+        <StatCard icon={FiLayers} title="Pacotes com pendência" value={showSummary && financial.data ? financial.data.pendingCount : "—"} caption="Ativos e concluídos com saldo"/>
+      </SimpleGrid>
+      </>}
+      {showSummary && financial.error && <Text role="alert" color="#b4232b" fontSize="12px">{financial.error}</Text>}
+      {!profile && <Text fontSize="11px" color="#607873">O período filtra a contratação, não a data do recebimento. Para fluxo de caixa por data, consulte o Financeiro.</Text>}
+      {!profile && <HStack gap={3} px={1} mt={2}><Flex w="38px" h="38px" flexShrink={0} bg="#e9f6f1" color="#075749" borderRadius="12px" align="center" justify="center"><FiLayers size={20}/></Flex><Box><Heading as="h2" fontSize={{base:"19px",md:"23px"}} color="#075749" fontWeight="800">Pacotes contratados</Heading><Text fontSize="12px" color="#607873">Os indicadores acompanham os filtros selecionados.</Text></Box></HStack>}
+      <PackagesSection profile={profile} count={showSummary ? visible.length : null} total={rows.length}>
+        <Flex bg="white" border={profile ? "none" : "1px solid #dbe6e2"} borderRadius={profile ? "8px" : "10px"} p={profile ? 0 : 3} gap={3} align="end" wrap="wrap">
+          <Box flex="1 1 200px" minW={0}><Text as="label" htmlFor="private-search" fontSize="11px" fontWeight="600" color="#315650">Buscar</Text><HStack px={2} border="1px solid #cfd9d7" borderRadius="8px" gap={2}><FiSearch color="#78918b"/><Input id="private-search" value={filters.search} onChange={e => change("search", e.target.value)} placeholder={profile ? "Buscar pacote ou participante" : "Aluno, matrícula ou pacote"} h="36px" border="none" px={0} fontSize="12px"/></HStack></Box>
+          <Box flex="1 1 140px"><Text as="label" htmlFor="private-status" fontSize="11px" fontWeight="600" color="#315650">Situação</Text><Box as="select" id="private-status" display="block" w="100%" h="38px" px={2} border="1px solid #cfd9d7" borderRadius="8px" fontSize="12px" bg="white" value={filters.status} onChange={e => change("status", e.target.value)}><option value="all">Todas</option><option value="active">Ativos</option><option value="completed">Concluídos</option><option value="cancelled">Cancelados</option></Box></Box>
+          {[["from","Contratação de"],["to","Contratação até"]].map(([key,label]) => <Box key={key} flex="1 1 140px"><Text as="label" htmlFor={`private-${key}`} fontSize="11px" color="#315650" fontWeight="600">{label}</Text><Input id={`private-${key}`} type="date" value={filters[key]} onChange={e => change(key,e.target.value)} h="38px" fontSize="12px" borderColor="#cfd9d7"/></Box>)}
+          <Button size="sm" variant="outline" onClick={() => setFilters(emptyFilters())}>Limpar filtros</Button>
+        </Flex>
+        {!periodOK && <Text role="alert" fontSize="12px" color="#b4232b">A data inicial deve ser anterior ou igual à final.</Text>}
+        <Box bg="white" border={profile ? "none" : "1px solid #dbe6e2"} borderRadius={profile ? "8px" : "12px"} overflow="hidden" boxShadow={profile ? "none" : "0 3px 12px rgba(7,63,51,0.04)"}>
+          {loading ? <Flex align="center" justify="center" gap={2} p={8}><Spinner color="#075749"/><Text fontSize="12px">Carregando contratações...</Text></Flex> : error ? <VStack align="center" p={6}><Text role="alert" color="#b4232b" fontSize="13px" textAlign="center">{error}</Text><Button size="sm" variant="outline" onClick={reload}>Tentar novamente</Button></VStack> : !periodOK ? null : !visible.length ? <Box p={8} textAlign="center"><Text fontSize="13px" fontWeight="600" color="#315650">{rows.length ? "Nenhum pacote corresponde aos filtros." : "Nenhum pacote contratado."}</Text><Text mt={1} fontSize="12px" color="#607873">{rows.length ? "Altere os filtros para visualizar outras contratações." : "Os pacotes aparecerão aqui após a contratação."}</Text></Box> : profile ? <VStack align="stretch" gap={2}>
+            {visible.map(row=>{
+              const progress=100*row.schedule.completedCount/row.lessonCount;
+              const payment=financial.data ? (row.status==="cancelled" ? "Encerrado" : paymentStatusLabel(row.financial.paymentStatus)) : "—";
+              const paymentColor=payment==="Quitado" ? "#14833b" : payment==="Pendente" || payment==="Parcial" ? "#a66b00" : "#607873";
+              return <Box key={row.id} border="1px solid #e2e8e7" borderRadius="8px" px={3} py={2} minW={0} display="grid" alignItems="center" gap={{base:2,md:3}}
+                gridTemplateColumns={{base:"minmax(0,1fr) auto",md:"minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto auto"}}
+                gridTemplateAreas={{base:'"name status" "progress finance" "action action"',md:'"name progress finance status action"'}}>
+                <HStack gridArea="name" gap={2} minW={0}><Flex w="36px" h="36px" flexShrink={0} bg="#e3f2eb" color="#09695b" borderRadius="8px" align="center" justify="center"><FiLayers size={18}/></Flex><Box minW={0}><Text color="#075749" fontWeight="700" fontSize="13px" overflowWrap="anywhere">{row.name}</Text><Text fontSize="11px" color="#607873">{displayDate(row.contractedOn)} · {row.planId ? "Padrão" : "Personalizado"}</Text></Box></HStack>
+                <Box gridArea="progress" minW={0}><Text fontSize="11px" color="#315650">{row.schedule.completedCount}/{row.lessonCount} realizadas</Text><Box role="progressbar" aria-label={`Aulas realizadas de ${row.name}`} aria-valuemin={0} aria-valuemax={row.lessonCount} aria-valuenow={row.schedule.completedCount} h="5px" bg="#e7eceb" borderRadius="full" mt={1} overflow="hidden"><Box h="100%" bg="#09695b" w={`${progress}%`}/></Box></Box>
+                <Box gridArea="finance" minW={0}><Text fontSize="13px" fontWeight="600" color="#173c37" overflowWrap="anywhere" title="Valor contratado">{money(row.amount)}</Text><Text fontSize="11px" color={paymentColor}>{payment}</Text></Box>
+                <Box gridArea="status" justifySelf="end"><StatusBadge status={row.status}/></Box>
+                <Button gridArea="action" justifySelf="end" size="xs" variant="ghost" color="#064e43" aria-label={`Ver detalhes de ${row.name}, contratado em ${displayDate(row.contractedOn)}`} onClick={()=>setSelected(row.id)}>Detalhes <FiChevronRight/></Button>
+              </Box>;
+            })}
+          </VStack> : <Box overflowX="auto"><Box as="table" w="100%" minW="1130px" fontSize="12px" style={{borderCollapse:"collapse"}}><thead><tr>{headers.map(title => <th scope="col" key={title} style={{...cell,background:"#f3f8f6",color:"#315650",fontWeight:700}}>{title}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={row.id} style={{borderTop:"1px solid #e5ece9"}}><td style={cell}><Text color="#075749" fontWeight="700" overflowWrap="anywhere">{row.name}</Text><Text fontSize="10px" color="#607873">{row.planId ? "Padrão" : "Personalizado"}</Text></td><td style={cell}><Participants row={row}/></td><td style={cell}>{displayDate(row.contractedOn)}</td><td style={cell}>{row.lessonCount}</td><td style={cell}>{money(row.amount)}</td><td style={cell}>{financial.data ? money(row.financial.paidAmount) : "—"}</td><td style={cell}>{financial.data && row.status!=="cancelled" ? money(row.financial.outstandingAmount) : "—"}</td><td style={cell}>{financial.data ? (row.status==="cancelled"?"Encerrado":paymentStatusLabel(row.financial.paymentStatus)) : "—"}</td><td style={cell}><StatusBadge status={row.status}/></td><td style={cell}><Button variant="ghost" size="xs" aria-label={`Ver detalhes de ${row.name}`} onClick={() => setSelected(row.id)}><FiEye/> Detalhes</Button></td></tr>)}</tbody></Box></Box>}
+        </Box>
+      </PackagesSection>
+      {profile && showSummary && <Box bg="white" border="1px solid #e2e8e7" borderRadius="8px" overflow="hidden">
+        <Flex align="center" px={4} py={3} borderBottom="1px solid #e6ecea"><Heading as="h3" fontSize="16px" color="#062f2b">Próximas aulas</Heading></Flex>
+        <Box p={3}>
+          {!profileSummary.upcoming.length ? <Text fontSize="12px" color="#607873">Nenhuma aula futura nos pacotes filtrados.</Text> : <VStack align="stretch" gap={2}>
+            {profileSummary.upcoming.map(l=><Flex key={`${l.packageId}:${l.id}`} borderTop="1px solid #e5ece9" pt={2} align="center" gap={2} wrap="wrap"><FiCalendar color="#075749"/><Box flex="1" minW="140px"><Text fontSize="13px" fontWeight="600">{displayLessonTime(l.startsAt)} – {schoolLocal(l.endsAt).slice(0,10)===schoolLocal(l.startsAt).slice(0,10)?schoolLocal(l.endsAt).slice(11):displayLessonTime(l.endsAt)}</Text><Text fontSize="11px" color="#607873">{l.packageName}</Text></Box><Button size="xs" variant="outline" onClick={()=>setSelected(l.packageId)}>Ver pacote</Button></Flex>)}
+          </VStack>}
+          <Text mt={2} fontSize="10px" color="#607873">Até cinco próximas aulas; histórico completo nos detalhes do pacote.</Text>
+        </Box>
+      </Box>}
+      {!profile && showSummary && <Text fontSize="11px" color="#607873" role="status">{visible.length} de {rows.length} pacotes</Text>}
+    </ProfileContent>
     {purchaseOpen && <PrivateLessonPurchaseDialog requiredParticipantId={participantId} onClose={()=>setPurchaseOpen(false)} onSaved={saved} onUncertain={()=>{setPurchaseOpen(false);setNotice("Confira se a contratação foi gravada antes de tentar novamente.");setFilters(emptyFilters());reload();}}/>}
     {selected && <PackageDetails key={selected} id={selected} onClose={() => setSelected(null)} onChanged={reload}/>}
   </VStack>;
