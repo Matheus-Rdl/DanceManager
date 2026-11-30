@@ -1,3 +1,4 @@
+import { profileParticipantId, validateProfilePackages } from "../features/privateLessons/privateLessonProfileView.js";
 import { validateCancellationPreview, validateCancellationResult } from "../features/privateLessons/privateLessonCancellationView.js";
 import { validateLessonList, validateScheduleResult, validOperation } from "../features/privateLessons/privateLessonSchedulingView.js";
 import { validatePaymentHistory } from "../features/privateLessons/privateLessonFinancialView.js";
@@ -24,10 +25,13 @@ export function createPrivateLessonPackagesService({ base = import.meta.env?.VIT
     return result?.body ?? result;
   }
   return {
-    async list({ signal } = {}) {
-      const rows = await request("", { signal });
+    async list({ signal, participantId } = {}) {
+      const id = participantId === undefined ? null : profileParticipantId(participantId);
+      if (participantId !== undefined && !id) throw new Error("Identificador do aluno inválido.");
+      const path = id ? `?${new URLSearchParams({ participantId: id, includeSchedule: "true" })}` : "";
+      const rows = await request(path, { signal });
       if (!Array.isArray(rows)) throw new Error("Lista de contratações inválida.");
-      return rows;
+      return id ? validateProfilePackages(rows, id) : rows;
     },
     async listParticipants({ signal } = {}) {
       const rows = await request("/participants", { signal });

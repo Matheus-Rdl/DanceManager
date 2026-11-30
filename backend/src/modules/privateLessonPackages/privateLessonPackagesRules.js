@@ -42,7 +42,7 @@ export function participantFilter(schoolId, participantIds) {
 /* EN: Whitelist query fields and validate scalar values before constructing Mongo filters.
    PT: Restringe os campos de consulta e valida valores escalares antes de montar filtros Mongo. */
 export function packageListFilters(query = {}) {
-  const allowed = ["participantId", "status", "from", "to"];
+  const allowed = ["participantId", "status", "from", "to", "includeSchedule"];
   if (!query || typeof query !== "object" || Array.isArray(query) ||
       Object.keys(query).some(key => !allowed.includes(key))) throw packageError("Filtros de contratação inválidos.");
   const filter = {};
@@ -51,6 +51,7 @@ export function packageListFilters(query = {}) {
     if (!hasValidParticipants([id])) throw packageError("Identificador do participante inválido.");
     filter.participantIds = id;
   }
+  if (Object.hasOwn(query, "includeSchedule") && (query.includeSchedule !== "true" || !filter.participantIds)) throw packageError("Resumo de aulas exige um participante válido.");
   if (Object.hasOwn(query, "status")) {
     if (!PRIVATE_PACKAGE_STATUSES.includes(query.status)) throw packageError("Situação do pacote inválida.");
     filter.status = query.status;

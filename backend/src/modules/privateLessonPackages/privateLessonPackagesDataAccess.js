@@ -1,3 +1,5 @@
+import { lessonError, lessonSummary } from "../privateLessons/privateLessonsRules.js";
+import { isValidLessonInterval } from "../../models/privateLessonRules.js";
 import { paymentSummary } from "../../models/privateLessonPaymentRules.js";
 import { randomUUID } from "node:crypto";
 import { createPackageFields, packageError, participantFilter, packageListFilters, updatePackageFields } from "./privateLessonPackagesRules.js";
@@ -39,11 +41,32 @@ export default class PrivateLessonPackagesDataAccess {
       .sort({ contractedOn: -1, createdAt: -1, id: 1 }).lean();
     /* EN: Return one derived financial summary per package, not the complete receipt journal.
        PT: Retorna um resumo financeiro calculado por pacote, sem o histórico integral de recebimentos. */
+    const schedules = query.includeSchedule === "true" ? await this.profileSchedules(rows, schoolId) : null;
     return this.withParticipants(rows.map(row => {
       const financial = paymentSummary(row);
       const { payments, refunds, ...publicRow } = row;
-      return { ...publicRow, financial };
+      return { ...publicRow, financial, ...(schedules ? { schedule: schedules.get(row.id) } : {}) };
     }), schoolId);
+  }
+
+  /* EN: A profile needs one scoped, projected lesson query, not one request per purchase.
+     PT: O perfil precisa de uma consulta de aulas por escola, não uma requisição por contratação. */
+  async profileSchedules(rows, schoolId) {
+    if (!rows.length) return new Map();
+    const byPackage = new Map(rows.map(row => [row.id, []]));
+    const lessons = await this.lessonModel.find({ schoolId, packageId: { $in: [...byPackage.keys()] } })
+      .select("-_id id packageId status startsAt endsAt").sort({ startsAt: 1, id: 1 }).lean();
+    const now = this.clock();
+    for (const lesson of lessons) {
+      if (!byPackage.has(lesson.packageId) || !isValidLessonInterval(lesson.startsAt, lesson.endsAt)) throw lessonError("Histórico de aulas inconsistente.", 409);
+      byPackage.get(lesson.packageId).push(lesson);
+    }
+    return new Map(rows.map(row => {
+      const history = byPackage.get(row.id);
+      const summary = lessonSummary(row, history);
+      const upcoming = row.status === "active" ? history.filter(l => l.status === "scheduled" && l.startsAt >= now).slice(0, 5) : [];
+      return [row.id, { ...summary, upcoming }];
+    }));
   }
 
   async get(id) {

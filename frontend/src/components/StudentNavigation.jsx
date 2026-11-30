@@ -6,6 +6,7 @@ const TABS = [
   { label: "Contratos", path: "/PeopleManagementContracts" },
   { label: "Mensalidades", path: "/MonthlyFeesDetailed" },
   { label: "Turmas", path: "/PeopleManagementActivities" },
+  { label: "Aulas particulares", path: "/PeopleManagementPrivateLessons" },
   { label: "Pagamentos", path: "/PeopleManagementPayments" },
   { label: "Histórico", path: null },
 ];

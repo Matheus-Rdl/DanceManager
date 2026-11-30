@@ -27,6 +27,7 @@ import FinancialGeneral from "./features/financial/general/FinancialGeneral.jsx"
 
 import UnderConstruction from "./components/underConstruction.jsx";
 import SettingsPage from "./features/settings/SettingsPage.jsx";
+import PeopleManagementPrivateLessons from "./features/register/pages/peopleManagementPrivateLessons.jsx";
 import PrivateLessonsPage from "./features/privateLessons/PrivateLessonsPage.jsx";
 import PeopleManagementActivities from "./features/register/pages/peopleManagementActivities.jsx";
 
@@ -62,6 +63,7 @@ const pages = createHashRouter([
         element: <PeopleManagementPayments />,
       },
 
+      { path: "/PeopleManagementPrivateLessons", element: <PeopleManagementPrivateLessons /> },
       { path: "/aulas-particulares", element: <PrivateLessonsPage /> },
 
       { path: "/ActivityAttendance", element: <ActivityAttendance /> },

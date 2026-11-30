@@ -12,8 +12,8 @@ const person = u => `${u?.name || "Usuário sem nome"}${u?.registration ? ` · $
 
 /* EN: Shared purchase form, no payment or scheduling side effects.
    PT: Formulário de contratação reutilizável, sem efeitos financeiros ou de agenda. */
-export default function PrivateLessonPurchaseDialog({ onClose, onSaved, onUncertain }) {
-  const [form,setForm] = useState(emptyPurchase);
+export default function PrivateLessonPurchaseDialog({ onClose, onSaved, onUncertain, requiredParticipantId }) {
+  const [form,setForm] = useState(() => ({ ...emptyPurchase(), participantIds: requiredParticipantId ? [requiredParticipantId] : [] }));
   const [users,setUsers] = useState([]), [plans,setPlans] = useState([]);
   const [search,setSearch] = useState(""), [loading,setLoading] = useState(true);
   const [loadError,setLoadError] = useState(""), [error,setError] = useState("");
@@ -23,11 +23,11 @@ export default function PrivateLessonPurchaseDialog({ onClose, onSaved, onUncert
     const controller = new AbortController();
     setLoading(true); setLoadError("");
     Promise.all([service.listParticipants({signal:controller.signal}),plansService.list({active:true,signal:controller.signal})])
-      .then(([people,models]) => { if (!controller.signal.aborted) { setUsers(people); setPlans(models.filter(p=>p.active===true)); } })
+      .then(([people,models]) => { if (!controller.signal.aborted) { if (requiredParticipantId && !people.some(p=>p.id===requiredParticipantId)) { setLoadError("Aluno não disponível para contratação nesta escola."); return; } setUsers(people); setPlans(models.filter(p=>p.active===true)); } })
       .catch(err=>{if(!controller.signal.aborted) setLoadError(err.message || "Não foi possível carregar os dados.");})
       .finally(()=>{if(!controller.signal.aborted) setLoading(false);});
     return ()=>controller.abort();
-  },[refresh]);
+  },[refresh, requiredParticipantId]);
   const set = (key,value) => setForm(old=>({...old,[key]:value}));
   const candidates = useMemo(()=>filterParticipants(users,search,form.participantIds),[users,search,form.participantIds]);
   const preview = purchasePreview(form,plans);
@@ -38,7 +38,7 @@ export default function PrivateLessonPurchaseDialog({ onClose, onSaved, onUncert
     if (pending.current || uncertain || loading || loadError) return;
     setError("");
     let data;
-    try { data = buildPurchasePayload(form,plans,users); } catch(err) { setError(err.message); return; }
+    try { data = buildPurchasePayload(form,plans,users,requiredParticipantId); } catch(err) { setError(err.message); return; }
     pending.current = true; setSaving(true);
     try {
       const row = await service.create(data);
@@ -56,8 +56,8 @@ export default function PrivateLessonPurchaseDialog({ onClose, onSaved, onUncert
         <Dialog.Body overflowY="auto" py={4}>
           {loading ? <Flex align="center" gap={2}><Spinner color="#075749"/><Text fontSize="13px">Carregando participantes e modelos...</Text></Flex> : loadError ? <VStack align="start"><Text role="alert" color="#b4232b" fontSize="13px">{loadError}</Text><Button type="button" size="sm" variant="outline" onClick={()=>setRefresh(n=>n+1)}>Tentar novamente</Button></VStack> : <VStack align="stretch" gap={4}>
             <Box><Label id="purchase-search">Participantes cadastrados</Label><Input {...inputProps} id="purchase-search" placeholder="Buscar por nome ou matrícula" value={search} onChange={e=>setSearch(e.target.value)} disabled={locked}/>
-              <Text fontSize="11px" color="#607873" my={2}>{form.participantIds.length} selecionado(s). O valor é único para todos.</Text>
-              {form.participantIds.map(id=><Flex key={id} align="center" justify="space-between" border="1px solid #dbe6e2" borderRadius="8px" p={2} mb={1}><Text fontSize="12px" overflowWrap="anywhere">{person(users.find(u=>u.id===id))}</Text><Button type="button" variant="ghost" size="xs" disabled={locked} aria-label={`Remover ${person(users.find(u=>u.id===id))}`} onClick={()=>setForm(old=>({...old,participantIds:old.participantIds.filter(v=>v!==id)}))}><FiX/></Button></Flex>)}
+              <Text fontSize="11px" color="#607873" my={2}>{form.participantIds.length} selecionado(s). O valor é único para todos.{requiredParticipantId && " O aluno deste perfil permanece selecionado."}</Text>
+              {form.participantIds.map(id=><Flex key={id} align="center" justify="space-between" border="1px solid #dbe6e2" borderRadius="8px" p={2} mb={1}><Text fontSize="12px" overflowWrap="anywhere">{person(users.find(u=>u.id===id))}</Text><Button type="button" variant="ghost" size="xs" disabled={locked || id===requiredParticipantId} aria-label={`Remover ${person(users.find(u=>u.id===id))}`} onClick={()=>setForm(old=>({...old,participantIds:old.participantIds.filter(v=>v!==id)}))}><FiX/></Button></Flex>)}
               <Box maxH="150px" overflowY="auto" border="1px solid #dbe6e2" borderRadius="8px" p={1}>
                 {!candidates.length ? <Text p={2} fontSize="12px" color="#607873">Nenhum usuário disponível para esta busca.</Text> : candidates.map(u=><Button key={u.id} type="button" variant="ghost" size="sm" justifyContent="space-between" w="100%" whiteSpace="normal" h="auto" py={2} disabled={locked} onClick={()=>setForm(old=>old.participantIds.includes(u.id)?old:{...old,participantIds:[...old.participantIds,u.id]})}><Text textAlign="left" fontSize="12px">{person(u)}</Text><FiPlus/></Button>)}
               </Box>

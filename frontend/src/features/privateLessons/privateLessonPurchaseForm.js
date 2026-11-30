@@ -19,10 +19,11 @@ export function validContractDate(value) {
 }
 /* EN: Only send purchase fields; standard prices are resolved by the backend.
    PT: Envia apenas campos da contratação; preços padrões são resolvidos pelo backend. */
-export function buildPurchasePayload(form, plans, users) {
+export function buildPurchasePayload(form, plans, users, requiredParticipantId) {
   const ids = form.participantIds;
   const known = new Set(users.map(u => u.id));
   if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !validId(id) || !known.has(id))) throw new Error("Selecione participantes válidos, sem duplicações.");
+  if (requiredParticipantId !== undefined && !ids.includes(requiredParticipantId)) throw new Error("O aluno deste perfil deve participar da contratação.");
   if (!validContractDate(form.contractedOn)) throw new Error("Informe uma data de contratação válida.");
   if (typeof form.notes !== "string" || form.notes.trim().length > 1000) throw new Error("Observações devem ter até 1000 caracteres.");
   const common = { participantIds: [...ids], contractedOn: form.contractedOn, notes: form.notes.trim() };
