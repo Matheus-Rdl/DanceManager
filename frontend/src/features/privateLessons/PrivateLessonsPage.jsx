@@ -71,7 +71,7 @@ function PackageDetails({ id, onClose, onChanged }) {
 
 const headers = ["Pacote", "Participantes", "Contratação", "Aulas contratadas", "Valor contratado", "Recebido líquido", "Em aberto", "Pagamento", "Situação", "Ações"];
 const cell = { padding: "12px", verticalAlign: "top", textAlign: "left" };
-export default function PrivateLessonsPage({ participantId } = {}) {
+export default function PrivateLessonsPage({ participantId, renderProfileHeader } = {}) {
   const profile = participantId !== undefined;
   const [rows, setRows] = useState([]);
   const [filters, setFilters] = useState(emptyFilters);
@@ -99,6 +99,7 @@ export default function PrivateLessonsPage({ participantId } = {}) {
   const showSummary = !loading && !error && periodOK;
   const change = (key, value) => setFilters(old => ({ ...old, [key]: value }));
   const reload = () => { setLoading(true); setRefresh(n => n + 1); };
+  const openPurchase = () => { setNotice(""); setPurchaseOpen(true); };
   const saved = (row, preview) => {
     setPurchaseOpen(false); setFilters(emptyFilters());
     const changed = preview && (row.amount !== preview.amount || row.lessonCount !== preview.lessonCount);
@@ -106,11 +107,12 @@ export default function PrivateLessonsPage({ participantId } = {}) {
     reload();
   };
   return <VStack align="stretch" gap={3} w="100%" minW={0} bg="var(--app-background)" pb={7} pr={profile ? 0 : 4}>
-    <Flex justify="space-between" align={{base:"flex-start",md:"center"}} gap={3} wrap="wrap">
+    {/* No perfil, o cabeçalho externo recebe as ações da mesma página. */}
+    {profile && renderProfileHeader ? renderProfileHeader({ reload, openPurchase, loading, error }) : <Flex justify="space-between" align={{base:"flex-start",md:"center"}} gap={3} wrap="wrap">
       <HStack gap={3}><Flex w="39px" h="39px" flexShrink={0} bg="#064e43" borderRadius="full" align="center" justify="center" color="white"><FiCalendar size={20}/></Flex>
         <Box><Heading fontSize={{base:"18px",md:"22px"}} color="#062f2b">Aulas particulares</Heading><Text fontSize="11px" color="#607873">{profile ? "Acompanhe os pacotes e aulas deste aluno" : "Acompanhe os pacotes contratados e seus participantes"}</Text></Box></HStack>
-      <Flex gap={2} wrap="wrap"><Button size="sm" variant="outline" onClick={reload} disabled={loading}><FiRefreshCw/> Atualizar</Button><Button size="sm" bg="#0b6b5b" color="white" disabled={loading || !!error} onClick={()=>{setNotice("");setPurchaseOpen(true);}}><FiPlus/> Novo pacote</Button></Flex>
-    </Flex>
+      <Flex gap={2} wrap="wrap"><Button size="sm" variant="outline" onClick={reload} disabled={loading}><FiRefreshCw/> Atualizar</Button><Button size="sm" bg="#0b6b5b" color="white" disabled={loading || !!error} onClick={openPurchase}><FiPlus/> Novo pacote</Button></Flex>
+    </Flex>}
     {notice && <Text role="status" fontSize="12px" color="#315650">{notice}</Text>}
     {profile ? <>
       <SimpleGrid columns={{base:2,xl:4}} gap={3}>
