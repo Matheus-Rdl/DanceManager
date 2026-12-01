@@ -1,22 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Box, Button, Heading, HStack, SimpleGrid, Text, VStack } from "@chakra-ui/react";
-import { FiAlertCircle, FiArrowDownRight, FiArrowUpRight, FiBarChart2, FiCalendar, FiCheckCircle, FiClock, FiCreditCard, FiDatabase, FiDollarSign, FiMinus, FiPieChart, FiUsers, FiUser, FiCheckSquare } from "react-icons/fi";
+import { FiChevronDown, FiChevronUp, FiAlertCircle, FiArrowDownRight, FiArrowUpRight, FiBarChart2, FiCalendar, FiCheckCircle, FiClock, FiCreditCard, FiDatabase, FiDollarSign, FiMinus, FiPieChart, FiUsers, FiUser, FiCheckSquare } from "react-icons/fi";
 import financialServices from "../../../services/financialServices";
 import FinancialOverviewCharts from "./FinancialOverviewCharts";
 import { COLORS, formatDate, money, periodRange, shiftMonth } from "./financialPeriod";
 import FinancialOverviewMiniTimeline from "./FinancialOverviewMiniTimeline";
 
-/* EN: Section headers make the overview groups easier to scan.
-   PT: Os títulos destacam cada grupo de indicadores da Visão Geral. */
-function SectionHeading({ icon: Icon, title, description }) {
-  return <HStack align="start" gap={3} px={1}>
-    <Box flexShrink={0} w="38px" h="38px" display="flex" alignItems="center" justifyContent="center"
-      borderRadius="12px" bg="#e9f6f1" color="#075749"><Icon size={20} /></Box>
-    <Box minW={0}>
-      <Heading as="h2" fontSize={{ base: "19px", md: "23px" }} lineHeight="1.2" fontWeight="800" color="#075749">{title}</Heading>
-      <Text mt={1} fontSize={{ base: "11px", md: "12px" }} lineHeight="1.5" color={COLORS.gray}>{description}</Text>
+/* EN: Keep a shared collapsible header and preserve the contents while closed.
+   PT: Mantém um cabeçalho expansível compartilhado e preserva o conteúdo ao recolher. */
+function OverviewSection({ icon: Icon, title, description, expanded, onToggle, mt, children }) {
+  const contentId = useId();
+  return <VStack align="stretch" gap={3} mt={mt}>
+    <Box as="h2" m={0}>
+      <HStack as="button" type="button" width="100%" textAlign="left" align="start" gap={3} px={1}
+        aria-expanded={expanded} aria-controls={contentId} onClick={onToggle} cursor="pointer"
+        borderRadius="12px" _hover={{ bg: "#dfeae5" }} _focusVisible={{ outline: "2px solid #075749", outlineOffset: "2px" }}>
+        <Box as="span" flexShrink={0} w="38px" h="38px" display="flex" alignItems="center" justifyContent="center"
+          borderRadius="12px" bg="#e9f6f1" color="#075749"><Icon size={20} /></Box>
+        <Box as="span" minW={0} flex="1" display="block">
+          <Text as="span" display="block" fontSize={{ base: "19px", md: "23px" }} lineHeight="1.2" fontWeight="800" color="#075749">{title}</Text>
+          <Text as="span" display="block" mt={1} fontSize={{ base: "11px", md: "12px" }} lineHeight="1.5" color={COLORS.gray}>{description}</Text>
+        </Box>
+        <Box as="span" display="flex" alignSelf="center" flexShrink={0} color="#075749">
+          {expanded ? <FiChevronUp size={20} /> : <FiChevronDown size={20} />}
+        </Box>
+      </HStack>
     </Box>
-  </HStack>;
+    <Box id={contentId} display={expanded ? "block" : "none"}>
+      <VStack align="stretch" gap={3}>{children}</VStack>
+    </Box>
+  </VStack>;
 }
 
 /* EN: Shared compact indicator using values already provided by the summary API.
@@ -217,6 +230,10 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  /* EN: Sections start open on each visit; changing filters does not reset them.
+     PT: As seções começam abertas a cada visita; trocar filtros não redefine a expansão. */
+  const [collapsed, setCollapsed] = useState({});
+  const sectionState = key => ({ expanded: !collapsed[key], onToggle: () => setCollapsed(current => ({ ...current, [key]: !current[key] })) });
 
   useEffect(() => {
     let mounted = true;
@@ -246,9 +263,8 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
     {loading && <Text fontSize="12px" color={COLORS.gray}>Carregando indicadores...</Text>}
     {error && <Box bg="#fff1f1" p={3} borderRadius="8px"><Text fontSize="12px" color="#b32f32">{error}</Text><Button size="xs" mt={2} onClick={() => setRetry(v => v + 1)}>Tentar novamente</Button></Box>}
     {!loading && !error && <>
-      <VStack align="stretch" gap={3}>
-        <SectionHeading icon={FiDollarSign} title="Financeiro Geral"
-          description="Resumo das entradas, despesas e resultado do período selecionado." />
+      <OverviewSection {...sectionState("financial")} icon={FiDollarSign} title="Financeiro Geral"
+          description="Resumo das entradas, despesas e resultado do período selecionado.">
         <SimpleGrid columns={{ base: 2, lg: 3 }} gap={3}>
           <MainStatCard icon={FiDatabase} title="Entradas recebidas" value={money(summary?.received)}
             detail={incomeChange.label} direction={incomeChange.direction} neutral={!previousSummary || (incomeChange.direction === 0 && !incomeChange.label.startsWith("0,0%"))} />
@@ -257,11 +273,10 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
           <MainStatCard icon={FiBarChart2} title="Resultado realizado" value={money(result)} intent={result < 0 ? "negative" : "positive"}
             detail={`Margem: ${margin}`} neutral spanOnMobile />
         </SimpleGrid>
-      </VStack>
+      </OverviewSection>
 
-      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-        <SectionHeading icon={FiCalendar} title="Mensalidades"
-          description="Recebimentos da conta selecionada; cobranças previstas, atrasadas e pendentes permanecem gerais." />
+      <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("monthlyFees")} icon={FiCalendar} title="Mensalidades"
+          description="Recebimentos da conta selecionada; cobranças previstas, atrasadas e pendentes permanecem gerais.">
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
           <MonthlyStatCard icon={FiCreditCard} title="Recebidas" value={money(summary?.monthlyFeesReceived)}
             caption="Pagamentos de mensalidades realizados no período." tone="green" />
@@ -274,13 +289,12 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
         </SimpleGrid>
         <MonthlySettlementCard paidCount={summary?.paidFeesCount}
           totalCount={summary?.totalFeesCount} rate={summary?.feeSettlementRate} />
-      </VStack>
+      </OverviewSection>
 
       {/* EN: Reuse the existing overview cards. Receipts are already included in total income.
           PT: Reutiliza os cards da Visão Geral. Recebimentos já compõem o total de entradas. */}
-      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-        <SectionHeading icon={FiUser} title="Aulas particulares"
-          description="Recebimentos e aulas realizadas no período; saldo a receber e alunos ativos na situação atual da escola." />
+      <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("privateLessons")} icon={FiUser} title="Aulas particulares"
+          description="Recebimentos e aulas realizadas no período; saldo a receber e alunos ativos na situação atual da escola.">
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
           <MonthlyStatCard icon={FiDatabase} title="Recebido" tone="green"
             value={summary?.privateLessons ? money(summary.privateLessons.received) : "—"}
@@ -295,24 +309,21 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
             value={summary?.privateLessons?.completedLessonsCount ?? "—"}
             caption="Aulas particulares concluídas no período, toda a escola." />
         </SimpleGrid>
-      </VStack>
+      </OverviewSection>
 
-      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-        <SectionHeading icon={FiPieChart} title="Análise Financeira"
-          description="Composição das movimentações e distribuição das despesas no período selecionado." />
+      <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("analysis")} icon={FiPieChart} title="Análise Financeira"
+          description="Composição das movimentações e distribuição das despesas no período selecionado.">
         <FinancialOverviewCharts summary={summary} period={period} />
         <FinancialOverviewMiniTimeline period={period} accountId={accountId} refreshKey={refreshKey} onOpenDetails={onOpenEvolution} />
-      </VStack>
+      </OverviewSection>
 
-      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-        <SectionHeading icon={FiBarChart2} title="Maiores despesas"
-          description="Os 5 maiores gastos individuais efetivamente pagos no período selecionado." />
+      <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("topExpenses")} icon={FiBarChart2} title="Maiores despesas"
+          description="Os 5 maiores gastos individuais efetivamente pagos no período selecionado.">
         <TopExpensesCard items={summary?.topExpenses} />
-      </VStack>
+      </OverviewSection>
       
-      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-        <SectionHeading icon={FiAlertCircle} title="Atenção financeira"
-          description="Mensalidades vencidas e proventos pendentes do período; despesas a vencer nos próximos 7 dias a partir de hoje." />
+      <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("attention")} icon={FiAlertCircle} title="Atenção financeira"
+          description="Mensalidades vencidas e proventos pendentes do período; despesas a vencer nos próximos 7 dias a partir de hoje.">
         <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} gap={3}>
           <AttentionCard icon={FiAlertCircle} title="Mensalidades atrasadas" tone="danger"
             count={summary?.overdueFeesCount} amount={summary?.overdueFeesValue}
@@ -324,7 +335,7 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
             count={summary?.pendingRevenuesCount} amount={summary?.pendingRevenuesValue}
             description="Proventos pendentes no período selecionado." />
         </SimpleGrid>
-      </VStack>
+      </OverviewSection>
       <Text fontSize="11px" color={COLORS.gray}>Resultado realizado = mensalidades recebidas + proventos recebidos − despesas pagas no período. Valores pendentes não entram no resultado. Não é saldo bancário.</Text>
     </>}
   </VStack>;
