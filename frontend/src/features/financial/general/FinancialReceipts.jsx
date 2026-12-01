@@ -5,6 +5,7 @@ import financialServices from "../../../services/financialServices";
 import Pagination, { PaginationPageSize } from "../../../components/ui/Pagination.jsx";
 import usePagination from "../../../hooks/usePagination.js";
 import FinancialReceiptsCharts from "./FinancialReceiptsCharts";
+import FinancialReceiptPlansChart from "./FinancialReceiptPlansChart.jsx";
 import { previousReceiptRange, receiptChange, summarizeReceiptIndicators } from "./financialReceiptIndicators.js";
 import { COLORS, money, formatDate, formatMonth, periodRange } from "./financialPeriod";
 
@@ -134,7 +135,7 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     financialServices.getPeriodSummary({from,to}).then(summary=>{if(active) setStatusSummary(summary);})
       .catch(err=>{if(active) setStatusError(err.message||"Falha ao consultar mensalidades.");})
       .finally(()=>{if(active) setStatusLoading(false);});
-    financialServices.getReceipts({from,to,includeReversed:"true"}).then(rows=>{if(active) setReceipts(Array.isArray(rows)?rows:[]);})
+    financialServices.getReceipts({from,to,includeReversed:"true",includePlan:"true"}).then(rows=>{if(active) setReceipts(Array.isArray(rows)?rows:[]);})
       .catch(err=>{if(active) setError(err.message||"Falha ao carregar recebimentos.");})
       .finally(()=>{if(active) setLoading(false);});
     /* EN: Fetch the preceding interval independently so a comparison failure never hides current receipts.
@@ -195,6 +196,7 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     <FinancialReceiptsCharts period={period} payments={confirmed} summary={statusSummary}
       loading={loading} error={error} summaryLoading={statusLoading} summaryError={statusError}/>
     <PaymentMethodsChart methods={dashboard.byMethod} totalCents={dashboard.receivedCents} loading={loading} error={error}/>
+    <FinancialReceiptPlansChart payments={confirmed} loading={loading} error={error}/>
     <Box bg="white" border="1px solid #e1e9e7" borderRadius="12px" overflow="hidden" boxShadow="0 3px 12px rgba(7,63,51,0.04)">
     <Flex align="center" justify="space-between" p={3} borderBottom="1px solid #e6ecea" gap={2} wrap="wrap">
       <Box><Heading fontSize="15px" color={COLORS.green}>Histórico de pagamentos de mensalidades</Heading><Text fontSize="11px" color={COLORS.gray}>{filtered.length} pagamento(s) • Total filtrado: {money(total)}</Text></Box>

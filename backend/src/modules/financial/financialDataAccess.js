@@ -1,3 +1,5 @@
+import Contract from "../../models/Contract.js";
+import Plan from "../../models/Plan.js";
 import Payment from "../../models/Payment.js";
 import MonthlyFee from "../../models/MonthlyFee.js";
 import Expense from "../../models/Expense.js";
@@ -9,7 +11,7 @@ import { getPrivateLessonOverview } from "./privateLessonOverview.js";
 import { withPrivateLessonDescriptions } from "./privateLessonMovementDescriptions.js";
 import { ensureAllExpenses } from "../expenses/expenseGeneration.js";
 import { schoolId, monthNow, isMonth, addMonths } from "../expenses/expenseRules.js";
-import { todayInBrazil } from "../monthlyFees/monthlyFeeGeneration.js";
+import { todayInBrazil, getContractType } from "../monthlyFees/monthlyFeeGeneration.js";
 import { isDate } from "../expenses/expenseRules.js";
 import { buildFinancialMovements } from "./financialMovements.js";
 import { resolveFinancialAccountMatch } from "./financialAccountFilter.js";
@@ -295,20 +297,40 @@ export default class FinancialDataAccess {
        incluir estornados para apurar reversões de pagamentos originalmente feitos no
        período selecionado, sem registrar uma saída de caixa fictícia. */
     const includeReversed = filters.includeReversed === "true";
+    const includePlan = filters.includePlan === "true";
     const query = { ...(includeReversed ? {} : activePayments), ...between("paidAt", from, after) };
     const paymentsQuery = Payment.find(query);
-    if (includeReversed) paymentsQuery.select("id monthlyFeeId userId amount method paidAt createdAt status");
+    if (includeReversed) paymentsQuery.select(`id monthlyFeeId userId amount method paidAt createdAt status${includePlan ? " contractId" : ""}`);
     const payments = await paymentsQuery.sort({ paidAt: -1, createdAt: -1 }).lean();
     const monthlyFeeIds = [...new Set(payments.map(p => p.monthlyFeeId).filter(Boolean))];
     const userIds = [...new Set(payments.map(p => p.userId).filter(Boolean))];
     const [fees, users] = await Promise.all([
-      MonthlyFee.find({ id: { $in: monthlyFeeIds } }).select("id reference dueDate amount").lean(),
+      MonthlyFee.find({ id: { $in: monthlyFeeIds } }).select(`id reference dueDate amount${includePlan ? " contractId" : ""}`).lean(),
       User.find({ _id: { $in: userIds.filter(id => /^[\da-f]{24}$/i.test(String(id))) } }).select("user_name user_mat").lean()
     ]);
     const byFee = new Map(fees.map(f => [f.id, f]));
     const byUser = new Map(users.map(u => [String(u._id), u]));
+    /* EN: Resolve the historical contract in batches, not the student's current plan.
+       PT: Resolve o contrato histórico em lote, não o plano atual do aluno. */
+    const contractIdOf = p => byFee.get(p.monthlyFeeId)?.contractId || p.contractId;
+    const contractIds = includePlan ? [...new Set(payments.map(contractIdOf).filter(Boolean))] : [];
+    const contracts = contractIds.length ? await Contract.find({ id: { $in: contractIds } })
+      .select("id contractType plan specialCondition.type").lean() : [];
+    const byContract = new Map(contracts.map(contract => [contract.id, contract]));
+    const names = [...new Set(contracts.filter(contract => getContractType(contract) === "Plano")
+      .map(contract => contract.plan).filter(Boolean))];
+    const plans = names.length ? await Plan.find({ name: { $in: names } }).select("name colorId").lean() : [];
+    const byPlan = new Map(plans.map(plan => [plan.name, plan]));
+    const planOf = p => {
+      const contract = byContract.get(contractIdOf(p));
+      if (!contract) return null;
+      const type = getContractType(contract);
+      const name = type === "Plano" ? String(contract.plan || "").trim() : type;
+      return name ? { name, colorId: type === "Plano" ? byPlan.get(name)?.colorId || null : null } : null;
+    };
     return payments.map(p => ({
       ...p,
+      ...(includePlan ? { receiptPlan: planOf(p) } : {}),
       monthlyFee: byFee.get(p.monthlyFeeId) || null,
       student: { name: byUser.get(p.userId)?.user_name || "Aluno não encontrado", mat: byUser.get(p.userId)?.user_mat || "" }
     }));
