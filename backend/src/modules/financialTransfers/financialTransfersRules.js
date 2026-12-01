@@ -3,6 +3,7 @@ import {
 } from "../../models/financialTransferRules.js";
 import { initiatorFields } from "../financial/financialInitiators.js";
 import { accountError } from "../financialAccounts/financialAccountsRules.js";
+import { isValidBalanceDate } from "../../models/financialAccountRules.js";
 
 const CREATE_FIELDS = ["fromAccountId", "toAccountId", "amount", "note", "initiatorKey", "idempotencyKey"];
 
@@ -93,4 +94,14 @@ export function transferReversalFields(body = {}) {
   }
   const reversedBy = initiatorFields(body, { required: true }).initiator;
   return { reversalReason: body.reason.trim(), reversedBy };
+}
+
+/* EN: Opening balances represent the END of the opening day. A transfer or reversal on
+       that day would otherwise be saved without affecting the calculated account balance.
+   PT: O saldo inicial representa o FIM da data-base. Uma transferência ou estorno nesse
+       dia seria gravado sem afetar o saldo calculado da conta. */
+export function assertTransferAfterOpening(account, day) {
+  if (!isValidBalanceDate(account?.balanceDate) || !isValidBalanceDate(day) || account.balanceDate >= day) {
+    throw accountError("A transferência ou estorno deve ocorrer após a data-base do saldo inicial de ambas as contas.", 409);
+  }
 }

@@ -6,7 +6,7 @@ import FinancialAccountsBalanceDataAccess from "../financialAccounts/financialAc
 import { brazilBalanceDay } from "../financialAccounts/financialAccountsBalanceRules.js";
 import { accountError } from "../financialAccounts/financialAccountsRules.js";
 import { sameTransferRequest, transferCreateFields, transferHistoryFilters,
-  transferReversalFields, validTransferClock } from "./financialTransfersRules.js";
+  transferReversalFields, validTransferClock, assertTransferAfterOpening } from "./financialTransfersRules.js";
 import { isValidTransferAccountId } from "../../models/financialTransferRules.js";
 
 /* EN: Transfers never create expense/revenue documents or directly overwrite an account balance.
@@ -92,9 +92,7 @@ export default class FinancialTransfersDataAccess {
             { session, new: true }
           ).lean();
           if (!account) throw accountError("Conta original não encontrada nesta escola.", 404);
-          if (account.balanceDate > asOf) {
-            throw accountError("Data-base da conta posterior à data do estorno.", 409);
-          }
+          assertTransferAfterOpening(account, asOf);
         }
         const balances = await this.balanceService.getBalances({ asOf }, { session });
         const receiver = balances.accounts.find(account => account.id === original.toAccountId);
@@ -157,9 +155,7 @@ export default class FinancialTransfersDataAccess {
             { session, new: true }
           ).lean();
           if (!account) throw accountError("Conta de origem ou destino inexistente, inativa ou de outra escola.", 404);
-          if (account.balanceDate > asOf) {
-            throw accountError("O saldo inicial de uma das contas ainda não está disponível.", 409);
-          }
+          assertTransferAfterOpening(account, asOf);
         }
 
         const result = await this.balanceService.getBalances({ asOf }, { session });

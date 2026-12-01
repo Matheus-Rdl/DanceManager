@@ -3,7 +3,7 @@ import { Badge, Box, Button, Flex, Heading, Input, NativeSelect, Table, Text, VS
 import { FiArrowDownLeft, FiArrowUpRight, FiChevronDown, FiChevronUp, FiExternalLink, FiRefreshCw, FiSearch, FiDownload } from "react-icons/fi";
 import financialServices from "../../../services/financialServices";
 import financialAccountsServices from "../../../services/financialAccountsServices";
-import { filterFinancialMovementRows } from "../../../services/reports/financial/financialMovementRows";
+import { filterFinancialMovementRows, movementAccountNames, movementAccountName, movementAccountSummary } from "../../../services/reports/financial/financialMovementRows";
 import { generateExcelMovements } from "../../../services/reports/financial/excelMovements";
 import { COLORS, formatDate, formatMonth, money, periodRange } from "./financialPeriod";
 
@@ -28,6 +28,8 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
   const { from, to } = periodRange(period);
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [accounts, setAccounts] = useState([]);
+  const [accountLookup, setAccountLookup] = useState("loading");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState("");
@@ -53,6 +55,23 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [from, to, startDate, endDate, accountId, refreshKey, retry]);
+
+  /* EN: Account labels are loaded independently; a lookup failure must not hide the cash statement.
+     PT: Consulta os nomes das contas separadamente; uma falha não deve ocultar o extrato. */
+  useEffect(() => {
+    const controller = new AbortController();
+    setAccounts([]); setAccountLookup("loading");
+    financialAccountsServices.list({}, { signal: controller.signal })
+      .then(rows => {
+        if (!Array.isArray(rows)) throw new Error("Lista de contas inválida.");
+        if (!controller.signal.aborted) { setAccounts(rows); setAccountLookup("ready"); }
+      })
+      .catch(() => { if (!controller.signal.aborted) setAccountLookup("error"); });
+    return () => controller.abort();
+  }, [refreshKey, retry]);
+  const accountNames = useMemo(() => movementAccountNames(accounts), [accounts]);
+  const accountLabel = id => id && accountLookup !== "ready" ? (accountLookup === "loading" ? "Consultando conta…" : "Conta indisponível") : movementAccountName(id, accountNames);
+  const accountSummary = item => accountLookup === "ready" ? movementAccountSummary(item, accountNames) : [...new Set((item.details?.length ? item.details : [item]).map(detail => accountLabel(detail.accountId)))].join(" · ");
 
   const availableMethods = useMemo(() => [...new Set(data.flatMap(item => (item.details || []).map(p => p.method).filter(Boolean)))].sort(), [data]);
   const filtered = useMemo(() => filterFinancialMovementRows(data, { search, origin, responsible, method }),
@@ -94,7 +113,7 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
     <Text fontSize="11px" fontWeight="700" color={COLORS.green} mb={2}>Pagamentos e recebimentos nesta consulta</Text>
     <VStack gap={2} align="stretch">
       {(item.details || []).map((payment, index) => <Flex key={payment.id || index} justify="space-between" align="center" gap={3}>
-        <Text fontSize="11px" color={COLORS.gray}>{formatDate(payment.date)} · {payment.method}</Text>
+        <Text fontSize="11px" color={COLORS.gray}>{formatDate(payment.date)} · {payment.method} · {accountLabel(payment.accountId)}</Text>
         <Text fontSize="11px" color={colorFor(item)} fontWeight="700">{item.direction === "in" ? "+" : "−"} {money(payment.amount)}</Text>
       </Flex>)}
     </VStack>
@@ -153,6 +172,7 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
           {(startDate || endDate) && <Button variant="ghost" size="xs" onClick={() => { setStartDate(""); setEndDate(""); }}>Limpar datas</Button>}
         </Flex>
       </Flex>
+      {accountLookup === "error" && <Flex px={3} pt={3} align="center" gap={2}><Text color={COLORS.gray} fontSize="11px">Não foi possível consultar os nomes das contas.</Text><Button size="xs" variant="ghost" onClick={() => setRetry(v => v + 1)}>Tentar novamente</Button></Flex>}
       {exportError && <Text px={3} pt={3} color={COLORS.red} fontSize="11px">{exportError}</Text>}
       {loading && <Text p={4} fontSize="12px" color={COLORS.gray}>Carregando movimentações...</Text>}
       {error && <Box p={4}><Text fontSize="12px" color={COLORS.red}>{error}</Text><Button size="xs" mt={2} variant="outline" onClick={() => setRetry(v => v + 1)}>Tentar novamente</Button></Box>}
@@ -171,7 +191,7 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
           <Table.Body>{filtered.map(item => <Fragment key={item.id}>
             <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}>
               <Table.Cell fontSize="11px">{formatDate(item.date)}</Table.Cell>
-              <Table.Cell><Text fontSize="11px" fontWeight="700" color={COLORS.green} overflowWrap="anywhere">{item.description}</Text>{item.transactionCount > 1 && <Text color={COLORS.gray} fontSize="10px">{item.transactionCount} pagamentos agrupados</Text>}</Table.Cell>
+              <Table.Cell><Text fontSize="11px" fontWeight="700" color={COLORS.green} overflowWrap="anywhere">{item.description}</Text><Text color={COLORS.gray} fontSize="10px" overflowWrap="anywhere">{accountSummary(item)}</Text>{item.transactionCount > 1 && <Text color={COLORS.gray} fontSize="10px">{item.transactionCount} pagamentos agrupados</Text>}</Table.Cell>
               <Table.Cell fontSize="11px">{originName(item)}</Table.Cell>
               <Table.Cell fontSize="11px">{item.category}</Table.Cell>
               <Table.Cell fontSize="11px">{initiatorName(item)}</Table.Cell>
@@ -188,6 +208,7 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
                 <Box minW={0} flex="1" textAlign="left">
                   <Text fontSize="12px" fontWeight="700" color={COLORS.green} whiteSpace="normal">{item.description}</Text>
                   <Text fontSize="10px" color={COLORS.gray}>{formatDate(item.date)} · {originName(item)} · {initiatorName(item)}</Text>
+                  <Text fontSize="10px" color={COLORS.gray} whiteSpace="normal">{accountSummary(item)}</Text>
                 </Box>
                 <Flex align="center" gap={2}><Text fontSize="12px" fontWeight="700" color={colorFor(item)}>{signed(item)}</Text>{expandedId === item.id ? <FiChevronUp/> : <FiChevronDown/>}</Flex>
               </Flex>
@@ -196,7 +217,7 @@ export default function FinancialMovements({ period, refreshKey = 0, accountId =
           </Box>)}
         </VStack>
       </>}
-      <Text fontSize="10px" color={COLORS.gray} borderTop="1px solid #e6ecea" p={3}>Extrato de caixa: pagamentos e recebimentos efetivos no período selecionado. Não representa o saldo bancário acumulado. Os detalhes agrupam parcelas da mesma mensalidade dentro desse período.</Text>
+      <Text fontSize="10px" color={COLORS.gray} borderTop="1px solid #e6ecea" p={3}>Extrato de caixa: pagamentos e recebimentos efetivos no período selecionado. Não inclui transferências internas nem representa o saldo bancário acumulado. Os detalhes agrupam parcelas da mesma mensalidade dentro desse período.</Text>
     </Box>
   </VStack>;
 }
