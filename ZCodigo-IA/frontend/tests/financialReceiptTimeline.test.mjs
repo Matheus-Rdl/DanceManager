@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReceiptBars, receiptAxisLabels, receiptSelection } from "../src/features/financial/general/financialReceiptTimeline.js";
+import { buildReceiptBars, receiptAxisLabels, receiptAxisStyle, receiptSelection } from "../src/features/financial/general/financialReceiptTimeline.js";
 
 const period = { mode: "month", reference: "2026-09" };
 const rows = [
@@ -17,7 +17,7 @@ const rows = [
 test("daily totals, partial payments and distinct students", () => {
   const bars = buildReceiptBars(rows, period, "day");
   assert.equal(bars.length, 30);
-  assert.deepEqual(bars[0], { key: "2026-09-01", label: "01/09", periodLabel: "01/09/2026", amountCents: 20000, amount: 200, paymentsCount: 3, payingStudents: 2 });
+  assert.deepEqual(bars[0], { key: "2026-09-01", label: "", periodLabel: "01/09/2026", amountCents: 20000, amount: 200, paymentsCount: 3, payingStudents: 2 });
   assert.equal(bars[1].amount, 0);
   assert.equal(bars.reduce((sum, row) => sum + row.amountCents, 0), 194500);
 });
@@ -68,5 +68,37 @@ test("six and twelve month groupings use the existing period range", () => {
     assert.equal(bars.length, Number(mode));
     assert.equal(bars.at(-1).amount, 1945);
     assert.equal(bars.at(-1).key, "2026-09");
+  }
+});
+
+
+test("daily axes use only ticks and monthly weekly axes use short sequential labels", () => {
+  assert.equal(receiptAxisStyle("day", period).ticks, true);
+  assert.ok(buildReceiptBars(rows, period, "day").every(bar => bar.label === ""));
+  assert.deepEqual(receiptAxisStyle("week", period), { ticks: false, fontSize: 9, minSpacing: 24 });
+  assert.deepEqual(buildReceiptBars(rows, period, "week").map(bar => bar.label), ["S1", "S2", "S3", "S4", "S5"]);
+  const sixWeekMonth = { mode: "month", reference: "2026-08" };
+  assert.equal(buildReceiptBars([], sixWeekMonth, "week").at(-1).label, "S6");
+});
+
+test("weekly axes use ticks for six months, twelve months and year", () => {
+  for (const mode of ["6", "12", "year"]) {
+    const range = { mode, reference: "2026-09", year: "2026" };
+    assert.equal(receiptAxisStyle("week", range).ticks, true);
+    assert.ok(buildReceiptBars(rows, range, "week").every(bar => bar.label === ""));
+  }
+});
+
+test("monthly labels are abbreviated in Portuguese and follow the actual month across years", () => {
+  const annual = { mode: "year", year: "2026", reference: "2026-09" };
+  assert.deepEqual(buildReceiptBars(rows, annual, "month").map(bar => bar.label), ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]);
+  assert.deepEqual(buildReceiptBars([], { mode: "6", reference: "2026-02" }, "month").map(bar => bar.label), ["Set", "Out", "Nov", "Dez", "Jan", "Fev"]);
+  assert.equal(receiptAxisStyle("month", annual).fontSize, 11);
+  for (const mode of ["week", "month"]) {
+    const { minSpacing } = receiptAxisStyle(mode, period);
+    for (const width of [40, 160, 280, 460, 670]) {
+      const labels = receiptAxisLabels(12, width, minSpacing);
+      for (let i = 1; i < labels.length; i++) assert.ok((labels[i] - labels[i-1]) * width / 12 >= minSpacing - 1e-9);
+    }
   }
 });

@@ -1,10 +1,16 @@
-import { formatDate, formatMonth, periodRange, shiftMonth } from "./financialPeriod.js";
+import { formatDate, formatMonth, MONTHS, periodRange, shiftMonth } from "./financialPeriod.js";
 
 const parseUTCDate = value => new Date(`${value}T00:00:00.000Z`);
 const iso = date => date.toISOString().slice(0, 10);
 const addDays = (date, days) => { const cursor = parseUTCDate(date); cursor.setUTCDate(cursor.getUTCDate() + days); return iso(cursor); };
 const mondayOf = date => { const cursor = parseUTCDate(date); cursor.setUTCDate(cursor.getUTCDate() - ((cursor.getUTCDay() + 6) % 7)); return iso(cursor); };
-const shortDate = date => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+/* EN: Use ticks for dense timelines; keep short labels only where useful.
+   PT: Usa traços nas linhas do tempo densas e legendas curtas apenas onde são úteis. */
+export function receiptAxisStyle(grouping, period) {
+  const { from, to } = periodRange(period);
+  if (grouping === "day" || (grouping === "week" && from !== to)) return { ticks: true, fontSize: 0, minSpacing: 0 };
+  return grouping === "week" ? { ticks: false, fontSize: 9, minSpacing: 24 } : { ticks: false, fontSize: 11, minSpacing: 32 };
+}
 
 /* EN: Group valid receipts in cents and count distinct students for each interval.
    PT: Agrupa recebimentos válidos em centavos e conta alunos distintos em cada intervalo. */
@@ -31,7 +37,8 @@ export function buildReceiptBars(payments, period, grouping) {
   } else {
     for (let date = grouping === "week" ? mondayOf(start) : start; date < endExclusive; date = addDays(date, grouping === "week" ? 7 : 1)) keys.push(date);
   }
-  return keys.map(key => {
+  const { ticks } = receiptAxisStyle(grouping, period);
+  return keys.map((key, index) => {
     const bucket = sums.get(key);
     /* EN: Clip partial weeks to the global period so the detail matches the plotted amount.
        PT: Limita semanas parciais ao período global para que o detalhe corresponda ao valor do gráfico. */
@@ -40,7 +47,7 @@ export function buildReceiptBars(payments, period, grouping) {
     const lastDay = weekEnd >= endExclusive ? addDays(endExclusive, -1) : weekEnd;
     const periodLabel = grouping === "month" ? formatMonth(key) : grouping === "week" && firstDay !== lastDay
       ? `${formatDate(firstDay)} a ${formatDate(lastDay)}` : formatDate(firstDay);
-    return { key, label: grouping === "month" ? `${key.slice(5, 7)}/${key.slice(2, 4)}` : shortDate(firstDay), periodLabel,
+    return { key, label: ticks ? "" : grouping === "week" ? `S${index + 1}` : MONTHS[Number(key.slice(5, 7)) - 1].slice(0, 3), periodLabel,
       amountCents: bucket?.amountCents || 0, amount: (bucket?.amountCents || 0) / 100,
       paymentsCount: bucket?.paymentsCount || 0, payingStudents: bucket?.students.size || 0 };
   });

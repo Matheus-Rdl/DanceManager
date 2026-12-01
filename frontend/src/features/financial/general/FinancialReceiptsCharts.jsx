@@ -4,7 +4,7 @@ import { FiBarChart2, FiCreditCard, FiDollarSign, FiPieChart, FiUsers } from "re
 import { COLORS, formatPeriod, money, periodRange } from "./financialPeriod";
 import { FinancialChartCard, FinancialDonut, FinancialDonutLegend } from "./FinancialDonutChart";
 
-import { buildReceiptBars, receiptAxisLabels, receiptSelection } from "./financialReceiptTimeline.js";
+import { buildReceiptBars, receiptAxisLabels, receiptAxisStyle, receiptSelection } from "./financialReceiptTimeline.js";
 export { buildReceiptBars } from "./financialReceiptTimeline.js";
 
 const count = value => Math.round(Number(value) || 0).toLocaleString("pt-BR");
@@ -41,10 +41,6 @@ function StatusChart({ summary, period, loading, error }) {
   </FinancialChartCard>;
 }
 
-/* EN: Choose a useful default per period and keep user grouping selection local
-   to this chart; the four global date filters remain unchanged.
-   PT: Define agrupamento inicial conforme o período, sem modificar os quatro
-   filtros globais já existentes. */
 /* EN: Measure the chart itself, not the viewport, to keep labels readable in narrow grid columns.
    PT: Mede o próprio gráfico, não a janela, para manter as datas legíveis em colunas estreitas. */
 function useChartWidth() {
@@ -66,7 +62,8 @@ function useChartWidth() {
   return [ref, width];
 }
 
-function ReceiptPeriodDetails({ item, total, width }) {
+function ReceiptPeriodDetails({ item, total }) {
+  const [detailsRef, width] = useChartWidth();
   const percent = total > 0 ? item.amount / total * 100 : 0;
   const details = [
     { icon: FiDollarSign, label: "Valor recebido", value: money(item.amount) },
@@ -76,7 +73,7 @@ function ReceiptPeriodDetails({ item, total, width }) {
   ];
   return <FinancialChartCard icon={FiBarChart2} heading="Detalhe do período selecionado"
     caption="Clique em uma barra para visualizar os detalhes do período.">
-    <Box w="100%" minW={0} aria-live="polite">
+    <Box ref={detailsRef} w="100%" minW={0} aria-live="polite">
       <Text fontSize={{ base: "14px", md: "16px" }} fontWeight="700" color="#075749" mb={3}>{item.periodLabel}</Text>
       <SimpleGrid columns={width >= 680 ? 4 : width >= 280 ? 2 : 1} gap={2}>
         {details.map(({ icon: Icon, label, value }) => <HStack key={label} align="start" gap={2} minW={0}
@@ -92,7 +89,11 @@ function ReceiptPeriodDetails({ item, total, width }) {
   </FinancialChartCard>;
 }
 
-function ReceiptsByDateChart({ payments, period, loading, error }) {
+/* EN: Choose a useful default per period and keep user grouping selection local
+   to this chart; the four global date filters remain unchanged.
+   PT: Define agrupamento inicial conforme o período, sem modificar os quatro
+   filtros globais já existentes. */
+export default function FinancialReceiptsCharts({ period, payments, summary, loading, error, summaryLoading, summaryError }) {
   const { from, to } = periodRange(period);
   const singleMonth = from === to;
   const defaultGrouping = singleMonth ? "day" : "month";
@@ -107,13 +108,14 @@ function ReceiptsByDateChart({ payments, period, loading, error }) {
   const selectBar = key => setSelection({ scope, key });
   const total = bars.reduce((sum, item) => sum + item.amountCents, 0) / 100;
   const max = Math.max(0, ...bars.map(item => item.amount));
-  const graphWidth = Math.max(220, width || 760), left = graphWidth < 400 ? 65 : 75, right = 19, top = 36, height = 180, bottom = 32;
+  const graphWidth = Math.max(220, width || 760), left = graphWidth < 400 ? 65 : 75, right = 19, top = 32, height = 180, bottom = 26;
   const drawWidth = graphWidth - left - right;
   const yBottom = top + height;
   const scaleMax = max ? Math.ceil(max / Math.pow(10, Math.floor(Math.log10(max)))) * Math.pow(10, Math.floor(Math.log10(max))) : 1;
   const barSlot = drawWidth / Math.max(1, bars.length);
   const barWidth = Math.min(24, Math.max(0.8, barSlot * 0.72));
-  const labelIndices = new Set(receiptAxisLabels(bars.length, drawWidth * Math.min(1, (width || graphWidth) / graphWidth)));
+  const axis = receiptAxisStyle(actualGrouping, period);
+  const labelIndices = new Set(axis.ticks ? [] : receiptAxisLabels(bars.length, drawWidth * Math.min(1, (width || graphWidth) / graphWidth), axis.minSpacing));
   const numericLabel = value => value >= 1000 ? `R$ ${(value / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : money(value);
   const chartTitle = actualGrouping === "day" ? "Recebimentos por dia" : actualGrouping === "week" ? "Recebimentos por semana" : "Recebimentos por mês";
   const showChart = !loading && !error && total > 0;
@@ -122,67 +124,70 @@ function ReceiptsByDateChart({ payments, period, loading, error }) {
   const tooltipWidth = Math.max(90, tooltipText.length * 7 + 16);
   const tooltipCenter = Math.max(tooltipWidth / 2 + 2, Math.min(graphWidth - tooltipWidth / 2 - 2, left + (selectedIndex + 0.5) * barSlot));
   const tooltipY = selected ? Math.max(1, yBottom - selected.amount / scaleMax * height - 30) : 1;
+  /* EN: Both chart cards share a grid row; details span the entire width below it.
+     PT: Os dois gráficos compartilham uma linha; os detalhes ocupam toda a largura abaixo. */
   return <VStack align="stretch" gap={3} minW={0}>
-    <FinancialChartCard icon={FiBarChart2} heading={chartTitle}
-      caption={`Dinheiro recebido por data de pagamento · ${formatPeriod(period)}`}
-      actions={<NativeSelect.Root size="xs" width="110px" flexShrink={0}>
-        <NativeSelect.Field aria-label="Agrupar recebimentos" value={actualGrouping} onChange={event => { setGrouping(event.target.value); setSelection(null); }}
-          fontSize="11px" color="#075749" bg="#f6faf8" borderRadius="8px">
-          {singleMonth && <option value="day">Por dia</option>}
-          <option value="week">Por semana</option>
-          <option value="month">Por mês</option>
-        </NativeSelect.Field><NativeSelect.Indicator />
-      </NativeSelect.Root>}>
-      <Box ref={chartRef} w="100%" minW={0}>
-        {loading ? <Text py={8} color={COLORS.gray} fontSize="12px">Carregando recebimentos...</Text>
-          : error ? <Text py={8} color="#ed4a55" fontSize="12px">Não foi possível consultar os recebimentos.</Text>
-          : !total ? <Text py={8} color={COLORS.gray} fontSize="12px">Nenhum recebimento válido neste período.</Text>
-          : <>
-            <svg viewBox={`0 0 ${graphWidth} ${top + height + bottom}`} width="100%" role="group"
-              aria-label={`${chartTitle}, total ${money(total)} no período. Selecione uma barra para consultar os detalhes.`}>
-              {[0, 1, 2, 3, 4].map(index => {
-                const value = scaleMax * index / 4;
-                const y = yBottom - height * index / 4;
-                return <g key={index} aria-hidden="true">
-                  <line x1={left} x2={graphWidth - right} y1={y} y2={y} stroke="#e1e9e7" strokeDasharray={index ? "4 3" : "none"}/>
-                  <text x={left - 9} y={y + 4} textAnchor="end" fontSize="11" fill="#607873">{numericLabel(value)}</text>
-                </g>;
-              })}
-              {bars.map((item, index) => {
-                const active = item.key === selected?.key;
-                const barHeight = item.amount / scaleMax * height;
-                const x = left + index * barSlot + (barSlot - barWidth) / 2;
-                const visibleHeight = active ? Math.max(2, barHeight) : barHeight;
-                const y = yBottom - visibleHeight;
-                return <g key={item.key} role="button" tabIndex={0} aria-pressed={active}
-                  aria-label={`${item.periodLabel}: ${money(item.amount)}`} onClick={() => selectBar(item.key)}
-                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectBar(item.key); } }}
-                  style={{ cursor: "pointer" }}>
-                  <title>{`${item.periodLabel}: ${money(item.amount)}`}</title>
-                  {/* EN: Each full slot is clickable, including days without receipts.
-                      PT: Toda a faixa é clicável, inclusive dias sem recebimentos. */}
-                  <rect x={left + index * barSlot} y={top} width={barSlot} height={height + 23} fill="transparent"/>
-                  {active && <rect x={x - 1} y={y - 1} width={barWidth + 2} height={visibleHeight + 2} rx="3" fill="none" stroke="#9bdcba" strokeWidth="2" pointerEvents="none"/>}
-                  <rect x={x} y={y} width={barWidth} height={visibleHeight} rx="2" fill={active ? "#075749" : "#168559"} pointerEvents="none"/>
-                  {labelIndices.has(index) && <text x={x + barWidth / 2} y={yBottom + 19} textAnchor="middle" fontSize="11" fill="#526c63" pointerEvents="none">{item.label}</text>}
-                </g>;
-              })}
-              {selected && <g pointerEvents="none" aria-hidden="true">
-                <rect x={tooltipCenter - tooltipWidth / 2} y={tooltipY} width={tooltipWidth} height="23" rx="6" fill="#075749"/>
-                <text x={tooltipCenter} y={tooltipY + 15} textAnchor="middle" fill="white" fontSize="11" fontWeight="700">{tooltipText}</text>
-              </g>}
-            </svg>
-            <Text textAlign="right" fontSize="10px" color={COLORS.gray} mt={1}>Total recebido: {money(total)}</Text>
-          </>}
-      </Box>
-    </FinancialChartCard>
-    {showChart && selected && <ReceiptPeriodDetails item={selected} total={total} width={width}/>}
+    <SimpleGrid columns={{ base: 1, xl: 2 }} gap={3} alignItems="stretch">
+      <StatusChart summary={summary} period={period} loading={summaryLoading} error={summaryError}/>
+      <FinancialChartCard icon={FiBarChart2} heading={chartTitle}
+        caption={`Dinheiro recebido por data de pagamento · ${formatPeriod(period)}`}
+        actions={<NativeSelect.Root size="xs" width="110px" flexShrink={0}>
+          <NativeSelect.Field aria-label="Agrupar recebimentos" value={actualGrouping} onChange={event => { setGrouping(event.target.value); setSelection(null); }}
+            fontSize="11px" color="#075749" bg="#f6faf8" borderRadius="8px">
+            {singleMonth && <option value="day">Por dia</option>}
+            <option value="week">Por semana</option>
+            <option value="month">Por mês</option>
+          </NativeSelect.Field><NativeSelect.Indicator />
+        </NativeSelect.Root>}>
+        <Box ref={chartRef} w="100%" minW={0}>
+          {loading ? <Text py={8} color={COLORS.gray} fontSize="12px">Carregando recebimentos...</Text>
+            : error ? <Text py={8} color="#ed4a55" fontSize="12px">Não foi possível consultar os recebimentos.</Text>
+            : !total ? <Text py={8} color={COLORS.gray} fontSize="12px">Nenhum recebimento válido neste período.</Text>
+            : <>
+              <svg viewBox={`0 0 ${graphWidth} ${top + height + bottom}`} width="100%" role="group"
+                aria-label={`${chartTitle}, total ${money(total)} no período. Selecione uma barra para consultar os detalhes.`}>
+                {/* EN: Replace the browser outline with a compact, visible keyboard focus marker.
+                    PT: Substitui o contorno do navegador por uma marca de foco compacta e visível pelo teclado. */}
+                <style>{`.receipt-timeline-bar:focus { outline: none; } .receipt-timeline-bar:focus-visible > .receipt-timeline-focus { opacity: 1; }`}</style>
+                {[0, 1, 2, 3, 4].map(index => {
+                  const value = scaleMax * index / 4;
+                  const y = yBottom - height * index / 4;
+                  return <g key={index} aria-hidden="true">
+                    <line x1={left} x2={graphWidth - right} y1={y} y2={y} stroke="#e1e9e7" strokeDasharray={index ? "4 3" : "none"}/>
+                    <text x={left - 0} y={y + 0} textAnchor="end" fontSize="11" fill="#607873">{numericLabel(value)}</text>
+                  </g>;
+                })}
+                {bars.map((item, index) => {
+                  const active = item.key === selected?.key;
+                  const barHeight = item.amount / scaleMax * height;
+                  const x = left + index * barSlot + (barSlot - barWidth) / 2;
+                  const visibleHeight = active ? Math.max(2, barHeight) : barHeight;
+                  const y = yBottom - visibleHeight;
+                  return <g key={item.key} className="receipt-timeline-bar" role="button" tabIndex={0} aria-pressed={active}
+                    aria-label={`${item.periodLabel}: ${money(item.amount)}`} onClick={() => selectBar(item.key)}
+                    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectBar(item.key); } }}
+                    style={{ cursor: "pointer", outline: "none" }}>
+                    <title>{`${item.periodLabel}: ${item.amount > 0 ? money(item.amount) : "Sem recebimentos"}`}</title>
+                    {/* EN: Each full slot is clickable, including days without receipts.
+                        PT: Toda a faixa é clicável, inclusive dias sem recebimentos. */}
+                    <rect x={left + index * barSlot} y={top} width={barSlot} height={height + 20} fill="transparent"/>
+                    {active && <rect x={x - 1} y={y - 1} width={barWidth + 2} height={visibleHeight + 2} rx="3" fill="none" stroke="#9bdcba" strokeWidth="2" pointerEvents="none"/>}
+                    <rect x={x} y={y} width={barWidth} height={visibleHeight} rx="2" fill={active ? "#075749" : "#168559"} pointerEvents="none"/>
+                    {axis.ticks && <line x1={x + barWidth / 2} x2={x + barWidth / 2} y1={yBottom + 4} y2={yBottom + (active ? 12 : 9)} stroke={active ? "#075749" : "#a8bbb4"} strokeWidth={active ? 2 : 0.8} pointerEvents="none"/>}
+                    {labelIndices.has(index) && <text x={x + barWidth / 2} y={yBottom + 17} textAnchor="middle" style={{ fontSize: `${axis.fontSize}px` }} fill={active ? "#075749" : "#526c63"} pointerEvents="none">{item.label}</text>}
+                    <rect className="receipt-timeline-focus" x={left + index * barSlot + barSlot * 0.1} y={yBottom + 1} width={barSlot * 0.8} height={2} rx="1" fill="#075749" opacity="0" pointerEvents="none"/>
+                  </g>;
+                })}
+                {selected?.amount > 0 && <g pointerEvents="none" aria-hidden="true">
+                  <rect x={tooltipCenter - tooltipWidth / 2} y={tooltipY} width={tooltipWidth} height="23" rx="6" fill="#075749"/>
+                  <text x={tooltipCenter} y={tooltipY + 15} textAnchor="middle" fill="white" fontSize="11" fontWeight="700">{tooltipText}</text>
+                </g>}
+              </svg>
+              <Text textAlign="right" fontSize="10px" color={COLORS.gray} mt={1}>Total recebido: {money(total)}</Text>
+            </>}
+        </Box>
+      </FinancialChartCard>
+    </SimpleGrid>
+    {showChart && selected && <ReceiptPeriodDetails item={selected} total={total}/>}
   </VStack>;
-}
-
-export default function FinancialReceiptsCharts({ period, payments, summary, loading, error, summaryLoading, summaryError }) {
-  return <SimpleGrid columns={{ base: 1, xl: 2 }} gap={3} alignItems="start">
-    <StatusChart summary={summary} period={period} loading={summaryLoading} error={summaryError}/>
-    <ReceiptsByDateChart period={period} payments={payments} loading={loading} error={error}/>
-  </SimpleGrid>;
 }
