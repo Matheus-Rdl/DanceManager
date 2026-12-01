@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Button, Flex, Heading, HStack, Input, NativeSelect, SimpleGrid, Table, Text, VStack } from "@chakra-ui/react";
-import { FiCreditCard, FiDollarSign, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
+import { FiArrowDownRight, FiArrowUpRight, FiCreditCard, FiDollarSign, FiMinus, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
 import financialServices from "../../../services/financialServices";
 import Pagination, { PaginationPageSize } from "../../../components/ui/Pagination.jsx";
 import usePagination from "../../../hooks/usePagination.js";
 import FinancialReceiptsCharts from "./FinancialReceiptsCharts";
+import { previousReceiptRange, receiptChange, summarizeReceiptIndicators } from "./financialReceiptIndicators.js";
 import { COLORS, money, formatDate, formatMonth, periodRange } from "./financialPeriod";
 
 /* EN: Match the Overview screen's card borders, typography, icon circles and spacing.
@@ -39,9 +40,13 @@ function groupPaymentMethods(payments) {
   return visible.map((item, index) => ({ ...item, color: RECEIPT_COLORS.chart[index] }));
 }
 
-function ReceiptStatCard({ icon: Icon, title, value, caption, intent = "institutional" }) {
+function ReceiptStatCard({ icon: Icon, title, value, caption, comparison, intent = "institutional" }) {
   const accent = RECEIPT_COLORS[intent] || RECEIPT_COLORS.institutional;
   const pale = intent === "danger" ? "#fff0f0" : intent === "success" ? "#eaf8f0" : "#eff6f3";
+  const direction = comparison?.direction || 0;
+  const DetailIcon = direction > 0 ? FiArrowUpRight : direction < 0 ? FiArrowDownRight : FiMinus;
+  const favorable = intent === "danger" ? direction < 0 : direction > 0;
+  const comparisonColor = comparison?.neutral ? COLORS.gray : favorable ? "#128153" : "#c42c32";
   return <Box minW={0} bg={`linear-gradient(145deg, #ffffff 65%, ${pale} 125%)`}
     border={`1px solid ${RECEIPT_COLORS.border}`} borderRadius="12px" p={{ base: 3, md: 4 }}
     boxShadow="0 3px 12px rgba(7,63,51,0.04)">
@@ -52,6 +57,10 @@ function ReceiptStatCard({ icon: Icon, title, value, caption, intent = "institut
       <Text color="#213b33" fontSize={{ base: "11px", md: "12px" }} fontWeight="600" lineHeight="1.35">{title}</Text>
     </HStack>
     <Heading as="p" fontSize={{ base: "18px", md: "21px" }} color={accent} fontWeight="800" lineHeight="1.2" fontVariantNumeric="tabular-nums">{value}</Heading>
+    {comparison && <HStack mt={2} gap={1} align="center" color={comparisonColor}>
+      {!comparison.neutral && <Box flexShrink={0}><DetailIcon size={14}/></Box>}
+      <Text fontSize={{ base: "10px", md: "11px" }} fontWeight={comparison.neutral ? "500" : "600"} lineHeight="1.4">{comparison.label}</Text>
+    </HStack>}
     <Text mt={2} fontSize="10px" color={RECEIPT_COLORS.muted} lineHeight="1.5">{caption}</Text>
   </Box>;
 }
@@ -105,6 +114,8 @@ function PaymentMethodsChart({ methods, totalCents, loading, error }) {
 export default function FinancialReceipts({ period, refreshKey=0 }) {
   const {from,to}=periodRange(period);
   const [receipts,setReceipts]=useState([]);
+  const [previousDashboard,setPreviousDashboard]=useState(null);
+  const [comparisonLoading,setComparisonLoading]=useState(true);
   const [statusSummary,setStatusSummary]=useState(null);
   const [statusLoading,setStatusLoading]=useState(true);
   const [statusError,setStatusError]=useState("");
@@ -116,6 +127,7 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
   useEffect(()=>{
     let active=true;
     setLoading(true);setError("");setReceipts([]);
+    setComparisonLoading(true);setPreviousDashboard(null);
     setStatusLoading(true);setStatusError("");setStatusSummary(null);
     /* EN: Fee status follows the selected competency; receipts follow paidAt.
        PT: O status usa a competência; os recebimentos usam a data do pagamento. */
@@ -125,6 +137,12 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     financialServices.getReceipts({from,to,includeReversed:"true"}).then(rows=>{if(active) setReceipts(Array.isArray(rows)?rows:[]);})
       .catch(err=>{if(active) setError(err.message||"Falha ao carregar recebimentos.");})
       .finally(()=>{if(active) setLoading(false);});
+    /* EN: Fetch the preceding interval independently so a comparison failure never hides current receipts.
+       PT: Consulta o intervalo anterior de forma independente para que uma falha não oculte os recebimentos atuais. */
+    financialServices.getReceipts({...previousReceiptRange(from,to),includeReversed:"true"})
+      .then(rows=>{if(active && Array.isArray(rows)) setPreviousDashboard(summarizeReceiptIndicators(rows));})
+      .catch(()=>{if(active) setPreviousDashboard(null);})
+      .finally(()=>{if(active) setComparisonLoading(false);});
     return ()=>{active=false;};
   },[from,to,refreshKey,retry]);
   /* EN: Reversed payments do not represent actual receipts. The existing history
@@ -132,7 +150,6 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
      PT: Pagamentos estornados não são recebimentos reais. O histórico original
      continua listando apenas pagamentos válidos, mesmo com estornos consultados. */
   const confirmed = useMemo(() => receipts.filter(item => item.status !== "reversed"), [receipts]);
-  const reversed = useMemo(() => receipts.filter(item => item.status === "reversed"), [receipts]);
   const filtered = useMemo(() => confirmed.filter(item => {
     const q = search.trim().toLocaleLowerCase("pt-BR");
     const haystack = `${item.student?.name || ""} ${item.student?.mat || ""} ${item.monthlyFee?.reference || ""}`.toLocaleLowerCase("pt-BR");
@@ -149,30 +166,30 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
      and payment-method controls remain local to the payment history below.
      PT: Cards e gráfico seguem o período financeiro global; pesquisa e filtro
      por forma de pagamento continuam exclusivos da lista de histórico. */
-  const dashboard = useMemo(() => {
-    const receivedCents = confirmed.reduce((sum, item) => sum + cents(item.amount), 0);
-    const reversedCents = reversed.reduce((sum, item) => sum + cents(item.amount), 0);
-    const payingStudents = new Set(confirmed.map(item => String(item.userId || "")).filter(Boolean)).size;
-    return { receivedCents, reversedCents, payingStudents,
-      paymentsCount: confirmed.length, reversedCount: reversed.length,
-      byMethod: groupPaymentMethods(confirmed) };
-  }, [confirmed, reversed]);
+  const dashboard = useMemo(() => ({ ...summarizeReceiptIndicators(receipts),
+    byMethod: groupPaymentMethods(confirmed) }), [receipts, confirmed]);
   const pendingValue = value => loading || error ? "—" : value;
+  const comparisonDescription = period.mode === "month" ? "mês anterior" : period.mode === "year" ? "ano anterior" : "período anterior";
+  const comparisonFor = key => {
+    if (loading || error) return null;
+    if (comparisonLoading) return { label: "Carregando comparação...", direction: 0, neutral: true };
+    return receiptChange(dashboard[key], previousDashboard?.[key], comparisonDescription);
+  };
 
   return <VStack align="stretch" gap={3} minW={0}>
     <ReceiptSectionTitle icon={FiCreditCard} title="Recebimentos de Mensalidades"
       description="Entradas realizadas, conforme a data de cada pagamento, e não a competência da cobrança."/>
     <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
       <ReceiptStatCard icon={FiDollarSign} title="Recebido líquido" intent="success"
-        value={pendingValue(toMoney(dashboard.receivedCents))} caption="Soma dos pagamentos válidos, sem os estornados."/>
+        value={pendingValue(toMoney(dashboard.receivedCents))} comparison={comparisonFor("receivedCents")} caption="Soma dos pagamentos válidos, sem os estornados."/>
       <ReceiptStatCard icon={FiCreditCard} title="Pagamentos realizados"
-        value={pendingValue(dashboard.paymentsCount.toLocaleString("pt-BR"))}
+        value={pendingValue(dashboard.paymentsCount.toLocaleString("pt-BR"))} comparison={comparisonFor("paymentsCount")}
         caption="Quantidade de transações válidas no período."/>
       <ReceiptStatCard icon={FiRotateCcw} title="Valores estornados" intent="danger"
-        value={pendingValue(toMoney(dashboard.reversedCents))}
+        value={pendingValue(toMoney(dashboard.reversedCents))} comparison={comparisonFor("reversedCents")}
         caption={`${countLabel(dashboard.reversedCount, "pagamento revertido", "pagamentos revertidos")} originalmente realizados neste período (estorno administrativo).`}/>
       <ReceiptStatCard icon={FiUsers} title="Alunos pagantes"
-        value={pendingValue(dashboard.payingStudents.toLocaleString("pt-BR"))}
+        value={pendingValue(dashboard.payingStudents.toLocaleString("pt-BR"))} comparison={comparisonFor("payingStudents")}
         caption="Alunos distintos com pelo menos um pagamento válido."/>
     </SimpleGrid>
     <FinancialReceiptsCharts period={period} payments={confirmed} summary={statusSummary}
