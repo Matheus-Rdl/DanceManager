@@ -4,6 +4,7 @@ import { FiActivity, FiRepeat, FiCreditCard, FiDollarSign, FiPieChart, FiRefresh
 import { useNavigate } from "react-router-dom";
 import FinancialPeriodSelector from "./FinancialPeriodSelector";
 import FinancialOverview from "./FinancialOverview";
+import FinancialOverviewAccounts from "./FinancialOverviewAccounts";
 import FinancialReceipts from "./FinancialReceipts";
 import FinancialExpenses from "./FinancialExpenses";
 import FinancialRevenues from "./FinancialRevenues";
@@ -63,6 +64,7 @@ export default function FinancialGeneral() {
     </Flex>
     {/* EN: Account balances follow their own reference date, not the period/competence selector.
          PT: O saldo das contas usa sua própria data-base, não o filtro de competência. */}
+    {tab === "overview" && <FinancialOverviewAccounts refreshKey={refreshKey}/>}
     {tab !== "accounts" && <FinancialPeriodSelector period={period} onChange={updatePeriod} cashOnly={tab === "movements"}/> }
     {(tab === "overview" || tab === "movements" || tab === "evolution") &&
       <FinancialAccountFilter value={accountId} onChange={setAccountId} refreshKey={refreshKey}/>}

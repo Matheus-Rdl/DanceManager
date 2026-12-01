@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Button, Flex, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Box, Button, Flex, Grid, Spinner, Text, VStack } from "@chakra-ui/react";
 import { FiRefreshCw } from "react-icons/fi";
 import { IoWalletOutline } from "react-icons/io5";
 import financialAccountsServices from "../../../services/financialAccountsServices";
@@ -48,17 +48,18 @@ export default function FinancialOverviewAccounts({ refreshKey = 0 }) {
     return () => controller.abort();
   }, [refreshKey, retryKey]);
 
-  return <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
-    <Flex gap={3} align="start" px={1}>
-      <Flex w="38px" h="38px" align="center" justify="center" flexShrink={0}
-        bg="#e9f6f1" borderRadius="12px" color="#075749"><IoWalletOutline size={20}/></Flex>
+  return <VStack align="stretch" gap={2} bg="white" border="1px solid #d7e2df"
+    borderRadius="12px" p={{ base: 3, md: 3 }} minW={0}>
+    <Flex gap={2} align="center" justify="space-between" wrap="wrap">
+      <Flex gap={2} align="center" minW={0}>
+      <Flex w="32px" h="32px" align="center" justify="center" flexShrink={0}
+        bg="#e9f6f1" borderRadius="12px" color="#075749"><IoWalletOutline size={18}/></Flex>
       <Box minW={0}>
-        <Text as="h2" fontSize={{ base: "19px", md: "23px" }} lineHeight="1.2"
-          color="#075749" fontWeight="800">Saldos das contas</Text>
-        <Text mt={1} fontSize={{ base: "11px", md: "12px" }} lineHeight="1.5" color={COLORS.gray}>
-          Saldo da Noh, InfinitePay e demais contas, independente do período selecionado.
-        </Text>
+        <Text as="h2" fontSize={{ base: "14px", md: "16px" }} lineHeight="1.2"
+          color="#075749" fontWeight="800">Saldo atual das contas</Text>
       </Box>
+      </Flex>
+      <Text fontSize="11px" color={COLORS.gray}>Independente do período e da conta selecionada.</Text>
     </Flex>
 
     {loading && <Flex bg="white" borderRadius="12px" p={4} gap={2} align="center" role="status">
@@ -78,12 +79,12 @@ export default function FinancialOverviewAccounts({ refreshKey = 0 }) {
     </Box>}
 
     {!loading && !error && view?.accounts?.length > 0 && <>
-      {/* EN: Two cards per row on all devices, with the consolidated total below.
-          PT: Dois cards por linha em qualquer tela, com o total consolidado abaixo. */}
-      <SimpleGrid columns={{ base: 2 }} gap={3}>
-        {view.accounts.map(account => <FinancialAccountCard key={account.id} account={account}/>)}
-      </SimpleGrid>
-      <FinancialAccountsSummary totalBalance={view.totalBalance} complete={view.complete} asOf={view.asOf}/>
+      {/* EN: The consolidated card and all registered accounts share a responsive grid.
+          PT: O saldo consolidado e todas as contas cadastradas compartilham uma grade responsiva. */}
+      <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(auto-fit, minmax(210px, 1fr))" }} gap={2}>
+        <FinancialAccountsSummary totalBalance={view.totalBalance} complete={view.complete} asOf={view.asOf} compact/>
+        {view.accounts.map(account => <FinancialAccountCard key={account.id} account={account} compact/>)}
+      </Grid>
       <Text fontSize="11px" color={COLORS.gray}>
         Saldos calculados até {formatDate(view.asOf)}. O saldo total considera todas as contas, inclusive
         as inativas; não representa o resultado do período. Confira os saldos iniciais provisórios.
