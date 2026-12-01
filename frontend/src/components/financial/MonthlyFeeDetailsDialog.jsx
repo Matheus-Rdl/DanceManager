@@ -17,7 +17,7 @@ const statuses = {
    PT: Compartilha o dialog original de detalhes. O registro é opcional e nunca aparece no modo de consulta. */
 export default function MonthlyFeeDetailsDialog({ open, onClose, fee, payments = [], loading = false,
   paymentsLoading = false, error = "", onRetry, readOnly = true, onRegisterPayment, student, plan,
-  accountNames, accountWarning = "" }) {
+  accountNames, accountWarning = "", renderPaymentActions }) {
   const balance = Math.max((Math.round(Number(fee?.amount || 0) * 100) - Math.round(Number(fee?.paidAmount || 0) * 100)) / 100, 0);
   const [statusLabel, statusColor, statusBg] = statuses[fee?.status] || ["Não informado", "#64748b", "#edf1f2"];
   return <Dialog.Root open={open} onOpenChange={event => { if (!event.open) onClose(); }} size="md" scrollBehavior="inside">
@@ -59,6 +59,7 @@ export default function MonthlyFeeDetailsDialog({ open, onClose, fee, payments =
               </Flex>
               <Text fontSize="10px" color="#607873">{payment.method || "—"} • {dateBR(payment.paidAt)}{accountNames ? ` • ${accountNames.get(payment.accountId) || "Conta não identificada"}` : ""}</Text>
               {payment.status === "reversed" && <Text mt={1} fontSize="10px" color="#607873">{payment.reversedAt ? `Estornado em ${dateBR(payment.reversedAt)}. ` : ""}{payment.reversalReason || "Estorno administrativo."}</Text>}
+              {!readOnly && renderPaymentActions?.(payment)}
             </Box>)}
           </>}
           {readOnly && <Flex align="center" gap={2} color="#607873"><FiLock size={13}/><Text fontSize="10px">Somente consulta. Alterações disponíveis na gestão de mensalidades.</Text></Flex>}

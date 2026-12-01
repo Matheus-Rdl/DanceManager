@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Box, Button, Checkbox, Dialog, Flex, Input, NativeSelect, Portal, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertTriangle, FiClock, FiEdit2, FiRotateCcw, FiX } from "react-icons/fi";
 import paymentsServices from "../../services/paymentsServices";
+import FinancialAccountSelect from "./FinancialAccountSelect.jsx";
+import useFinancialAccountSelection from "../../hooks/useFinancialAccountSelection.js";
 
 const money = value => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
 const dateBR = value => {
@@ -22,8 +24,14 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
   const [receipt, setReceipt] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [accountChoice, setAccountChoice] = useState(null);
   const open = Boolean(payment && mode);
   const reversed = payment?.status === "reversed";
+  /* EN: An edit starts with the recorded account, never with the default.
+     PT: Uma edição começa com a conta registrada, nunca com a conta padrão. */
+  const accountId = accountChoice && accountChoice.paymentId === payment?.id ? accountChoice.value : payment?.accountId ?? null;
+  const accountSelection = useFinancialAccountSelection(accountId, { enabled: open, refreshKey: `${payment?.id || ""}:${mode || ""}` });
+  const accountLabel = id => !id ? "Não identificada" : accountSelection.accounts.find(account => account.id === id)?.name || id;
 
   useEffect(() => {
     if (!payment || !mode) return;
@@ -31,6 +39,7 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
     setPaidAt(String(payment.paidAt || "").slice(0, 10));
     setMethod(payment.method || "Pix");
     setReceipt(payment.receipt === true);
+    setAccountChoice(null);
     setReason("");
     setError("");
   }, [payment?.id, mode, open]);
@@ -43,7 +52,8 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
       const n = Number(String(amount).trim().replace(",", "."));
       if (!Number.isFinite(n) || n <= 0 || Math.round(n * 100) / 100 !== n) { setError("Informe um valor positivo com até duas casas decimais."); return; }
       if (!paidAt || !method.trim()) { setError("Informe data e forma de pagamento."); return; }
-      Object.assign(body, { amount: n, paidAt, method, receipt });
+      if (!accountSelection.canSubmit) { setError("Selecione uma conta financeira ativa."); return; }
+      Object.assign(body, { amount: n, paidAt, method, receipt, accountId: accountSelection.selectedAccountId });
     }
     setError("");
     const result = mode === "reverse" ? await reversePayment(payment.id, body) : await editPayment(payment.id, body);
@@ -54,7 +64,7 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
 
   const history = [...(payment?.auditHistory || [])].reverse();
   return (
-    <Dialog.Root open={open} onOpenChange={event => { if (!event.open && !paymentSaving) onClose?.(); }} size="md">
+    <Dialog.Root open={open} onOpenChange={event => { if (!event.open && !paymentSaving) onClose?.(); }} size="md" scrollBehavior="inside">
       <Portal><Dialog.Backdrop /><Dialog.Positioner><Dialog.Content mx={3} maxW="480px" borderRadius="10px">
         <Dialog.Header>
           <Dialog.Title color="#063f39" display="flex" alignItems="center" gap={2}>
@@ -65,6 +75,7 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
           <Box bg="#f5f8f7" borderRadius="8px" p={3}>
             <Text fontSize="12px" fontWeight="700">Pagamento original: {money(payment?.amount)} • {dateBR(payment?.paidAt)}</Text>
             <Text fontSize="11px" color="#60777c">{payment?.method || "—"} • {reversed ? "Estornado" : "Confirmado"}</Text>
+            <Text fontSize="11px" color="#60777c">Conta original: {accountLabel(payment?.accountId)}</Text>
           </Box>
           {mode === "history" ? <>
             <Text fontSize="12px" fontWeight="600">Registro criado em {dateBR(payment?.createdAt)}</Text>
@@ -78,6 +89,7 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
                   <Text fontSize="11px">Valor: {money(item.before?.amount)} → {money(item.after?.amount)}</Text>
                   <Text fontSize="11px">Data: {dateBR(item.before?.paidAt)} → {dateBR(item.after?.paidAt)}</Text>
                   <Text fontSize="11px">Forma: {item.before?.method || "—"} → {item.after?.method || "—"}</Text>
+                  {(item.before?.accountId || item.after?.accountId) && <Text fontSize="11px">Conta: {accountLabel(item.before?.accountId)} → {accountLabel(item.after?.accountId)}</Text>}
                 </VStack>}
               </Box>
             ))}
@@ -90,6 +102,8 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
                   {["Pix", "Dinheiro", "Cartão", "Transferência"].filter(x => x !== method).concat(method).sort().map(x => <option key={x} value={x}>{x}</option>)}
                 </NativeSelect.Field><NativeSelect.Indicator /></NativeSelect.Root>
               </Box>
+              <FinancialAccountSelect selection={accountSelection} onChange={value => setAccountChoice({ paymentId: payment.id, value })}
+                label="Conta de destino" disabled={paymentSaving} helperText="Corrija a conta somente se o pagamento foi recebido em outra conta."/>
               <Checkbox.Root checked={receipt} onCheckedChange={e => setReceipt(e.checked === true)}><Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label fontSize="12px">Comprovante informado</Checkbox.Label></Checkbox.Root>
             </>}
             {mode === "reverse" && <Flex align="start" gap={2} p={3} bg="#fff3ef" borderRadius="8px" color="#9b3029">
@@ -103,7 +117,7 @@ export default function PaymentManagementDialog({ payment, mode, onClose, onSave
         </VStack></Dialog.Body>
         <Dialog.Footer>
           <Button variant="outline" disabled={paymentSaving} onClick={onClose}>Fechar</Button>
-          {mode !== "history" && <Button loading={paymentSaving} disabled={reversed || reason.trim().length < 10} bg={mode === "reverse" ? "#ab352e" : "#003f36"} color="white" onClick={submit}>
+          {mode !== "history" && <Button loading={paymentSaving} disabled={reversed || reason.trim().length < 10 || (mode === "edit" && !accountSelection.canSubmit)} bg={mode === "reverse" ? "#ab352e" : "#003f36"} color="white" onClick={submit}>
             {mode === "reverse" ? <><FiRotateCcw /> Confirmar estorno</> : <><FiEdit2 /> Salvar edição</>}
           </Button>}
         </Dialog.Footer>

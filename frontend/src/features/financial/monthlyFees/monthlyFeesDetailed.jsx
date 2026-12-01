@@ -16,6 +16,8 @@ import monthlyFeesServices from "../../../services/monthlyFeesServices";
 import contractsServices from "../../../services/contractsServices";
 import paymentsServices from "../../../services/paymentsServices";
 import PaymentManagementDialog from "../../../components/financial/PaymentManagementDialog";
+import FinancialAccountSelect from "../../../components/financial/FinancialAccountSelect.jsx";
+import useFinancialAccountSelection from "../../../hooks/useFinancialAccountSelection.js";
 import MonthlyFeeDetailsDialog from "../../../components/financial/MonthlyFeeDetailsDialog.jsx";
 const money = (value) => new Intl.NumberFormat("pt-BR", {
   style: "currency", currency: "BRL"
@@ -76,6 +78,9 @@ export default function MonthlyFeesDetailed() {
   const requestedFeeId = location.state?.feeId;
   const [selectedId, setSelectedId] = useState(requestedFeeId || "");
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentAccountId, setPaymentAccountId] = useState(undefined);
+  const [paymentSession, setPaymentSession] = useState(0);
+  const accountSelection = useFinancialAccountSelection(paymentAccountId, { enabled: paymentOpen, refreshKey: paymentSession });
   const [managedPayment, setManagedPayment] = useState(null);
   const [managedMode, setManagedMode] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -143,6 +148,8 @@ export default function MonthlyFeesDetailed() {
   const openPayment = () => {
     if (!selected) return;
     setPaymentAmount(String(balance));
+    setPaymentAccountId(undefined);
+    setPaymentSession(value => value + 1);
     setError("");
     setDetailsOpen(false);
     setPaymentOpen(true);
@@ -202,6 +209,7 @@ export default function MonthlyFeesDetailed() {
   /* Registrar pagamento */
   const registerPayment = async () => {
     if (!selected || saving) return;
+    if (!accountSelection.canSubmit) { setError("Selecione uma conta financeira ativa."); return; }
     const amount = Number(String(paymentAmount).replace(",", "."));
     const balance = Math.max(selected.amount - (selected.paidAmount || 0), 0);
     if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
@@ -218,6 +226,7 @@ export default function MonthlyFeesDetailed() {
       const result = await addPayment(selected.id, {
         amount,
         method: paymentMethod,
+        accountId: accountSelection.selectedAccountId,
         paidAt: new Date(`${paymentDate}T12:00:00`).toISOString(),
         receipt: false
       });
@@ -246,6 +255,17 @@ export default function MonthlyFeesDetailed() {
     await getMonthlyFees({ userId: studentId });
     if (selected?.id) await getPaymentsByFee(selected.id);
   };
+  /* EN: Keep payment management available in both desktop and mobile fee details.
+     PT: Mantém a gestão de pagamentos nos detalhes da mensalidade no desktop e celular. */
+  const paymentActions = payment => (
+    <Flex mt={2} gap={1} flexWrap="wrap">
+      {payment.status !== "reversed" && <>
+        <Button size="xs" variant="outline" onClick={() => openPaymentManagement(payment, "edit")}><FiEdit2 /> Editar</Button>
+        <Button size="xs" variant="outline" colorPalette="red" onClick={() => openPaymentManagement(payment, "reverse")}><FiRotateCcw /> Estornar</Button>
+      </>}
+      <Button size="xs" variant="ghost" onClick={() => openPaymentManagement(payment, "history")}><FiList /> Histórico</Button>
+    </Flex>
+  );
   const paymentRow = payment => (
     <Box key={payment.id} mt={2} p={3} border="1px solid #e2e8e7" borderRadius="8px">
       <Flex justify="space-between" align="center" gap={2}>
@@ -253,13 +273,7 @@ export default function MonthlyFeesDetailed() {
         <Badge colorPalette={payment.status === "reversed" ? "gray" : "green"} size="sm">{payment.status === "reversed" ? "Estornado" : "Recebido"}</Badge>
       </Flex>
       <Text mt={1} fontSize="10px" color="#60777c">{payment.method} • {dateBR(payment.paidAt)}</Text>
-      <Flex mt={2} gap={1} flexWrap="wrap">
-        {payment.status !== "reversed" && <>
-          <Button size="xs" variant="outline" onClick={() => openPaymentManagement(payment, "edit")}><FiEdit2 /> Editar</Button>
-          <Button size="xs" variant="outline" colorPalette="red" onClick={() => openPaymentManagement(payment, "reverse")}><FiRotateCcw /> Estornar</Button>
-        </>}
-        <Button size="xs" variant="ghost" onClick={() => openPaymentManagement(payment, "history")}><FiList /> Histórico</Button>
-      </Flex>
+      {paymentActions(payment)}
     </Box>
   );
   /* Mantém o cabeçalho e a navegação visíveis mesmo sem mensalidades. */
@@ -485,10 +499,10 @@ export default function MonthlyFeesDetailed() {
           {/* Mobile: detalhes da mensalidade em primeiro Dialog */}
           <MonthlyFeeDetailsDialog open={detailsOpen} onClose={() => setDetailsOpen(false)}
             fee={selected} payments={selectedPayments} paymentsLoading={paymentsLoading}
-            readOnly={false} onRegisterPayment={openPayment}/>
+            readOnly={false} onRegisterPayment={openPayment} renderPaymentActions={paymentActions}/>
           {/* Modal de pagamento */}
-          <Dialog.Root open={paymentOpen}
-            onOpenChange={(e) => { if (!e.open) closePayment(); }}>
+          <Dialog.Root open={paymentOpen} scrollBehavior="inside"
+            onOpenChange={(e) => { if (!e.open && !saving) closePayment(); }}>
             <Portal>
               <Dialog.Backdrop />
               <Dialog.Positioner>
@@ -536,6 +550,8 @@ export default function MonthlyFeesDetailed() {
                         <Input type="date" value={paymentDate}
                           onChange={(e) => setPaymentDate(e.target.value)} />
                       </Box>
+                      <FinancialAccountSelect selection={accountSelection} onChange={setPaymentAccountId}
+                        label="Conta de destino" disabled={saving} helperText="Conta financeira que recebeu o pagamento."/>
                       {error && (
                         <Text color="red.600" fontSize="11px">{error}</Text>
                       )}
@@ -547,7 +563,7 @@ export default function MonthlyFeesDetailed() {
                       Cancelar
                     </Button>
                     <Button bg="#003f36" color="white" loading={saving}
-                      onClick={registerPayment}>
+                      disabled={!accountSelection.canSubmit} onClick={registerPayment}>
                       <FiCreditCard /> Registrar pagamento
                     </Button>
                   </Dialog.Footer>
@@ -563,6 +579,11 @@ export default function MonthlyFeesDetailed() {
           </Dialog.Root>
         </>
       )}
+      <PaymentManagementDialog payment={managedPayment} mode={managedMode}
+        onClose={() => {
+          setManagedPayment(null); setManagedMode("");
+          if (window.matchMedia("(max-width: 767px)").matches) setDetailsOpen(true);
+        }} onSaved={afterPaymentChange}/>
     </VStack>
   );
 }
