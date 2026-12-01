@@ -11,7 +11,7 @@ import FinancialRevenues from "./FinancialRevenues";
 import FinancialEvolution from "./FinancialEvolution";
 import FinancialMovements from "./FinancialMovements";
 import FinancialAccounts from "./FinancialAccounts";
-import FinancialAccountFilter from "./FinancialAccountFilter";
+import FinancialAccountFilter, { useFinancialAccountOptions } from "./FinancialAccountFilter";
 import { COLORS, initialPeriod } from "./financialPeriod";
 
 const tabs = [
@@ -34,6 +34,8 @@ export default function FinancialGeneral() {
   /* EN: Share selected account IDs across Overview, Movements and Evolution without changing bank balances.
      PT: Compartilha as contas selecionadas entre Visão Geral, Movimentações e Evolução sem alterar os saldos bancários. */
   const [accountId, setAccountId] = useState("");
+  const hasAccountFilter = ["overview", "movements", "evolution"].includes(tab);
+  const accountOptions = useFinancialAccountOptions(refreshKey, hasAccountFilter);
   const updatePeriod = value => setPeriod(value);
   const refresh = () => setRefreshKey(key => key+1);
   /* Open the existing record rather than editing/duplicating it in the statement.
@@ -59,15 +61,15 @@ export default function FinancialGeneral() {
       </Flex>
       <Button size="sm" variant="outline" onClick={refresh}><FiRefreshCw/> Atualizar</Button>
     </Flex>
-    <Flex bg="white" border="1px solid #d7e2df" borderRadius="9px" p={1} gap={1} wrap="wrap" role="tablist" aria-label="Áreas do financeiro">
-      {tabs.map(item => {const Icon=item.icon;return <Button key={item.id} role="tab" aria-selected={tab===item.id} size="sm" h="36px" flex={{base:"1 1 calc(50% - 6px)",md:"unset"}} bg={tab===item.id?COLORS.green:"transparent"} color={tab===item.id?"white":COLORS.green} onClick={()=>{ setFocus(null); setTab(item.id); }} borderRadius="6px" fontSize="11px"><Icon/>{item.label}</Button>;})}
+    <Flex bg="white" border="1px solid #d7e2df" borderRadius="9px" p={1} gap={1}
+      overflowX="auto" role="tablist" aria-label="Áreas do financeiro">
+      {tabs.map(item => {const Icon=item.icon;return <Button key={item.id} role="tab" aria-selected={tab===item.id} size="sm" h="36px" flexShrink={0} bg={tab===item.id?COLORS.green:"transparent"} color={tab===item.id?"white":COLORS.green} onClick={()=>{ setFocus(null); setTab(item.id); }} borderRadius="6px" fontSize="11px"><Icon/>{item.label}</Button>;})}
     </Flex>
     {/* EN: Account balances follow their own reference date, not the period/competence selector.
          PT: O saldo das contas usa sua própria data-base, não o filtro de competência. */}
     {tab === "overview" && <FinancialOverviewAccounts refreshKey={refreshKey}/>}
-    {tab !== "accounts" && <FinancialPeriodSelector period={period} onChange={updatePeriod} cashOnly={tab === "movements"}/> }
-    {(tab === "overview" || tab === "movements" || tab === "evolution") &&
-      <FinancialAccountFilter value={accountId} onChange={setAccountId} refreshKey={refreshKey}/>}
+    {tab !== "accounts" && <FinancialPeriodSelector period={period} onChange={updatePeriod} cashOnly={tab === "movements"}/>}
+    {hasAccountFilter && <FinancialAccountFilter value={accountId} onChange={setAccountId} accountOptions={accountOptions}/>}
     <Box role="tabpanel" minW={0}>
       {tab==="overview" && <FinancialOverview period={period} refreshKey={refreshKey} accountId={accountId} onOpenEvolution={() => setTab("evolution")}/>}
       {tab==="receipts" && <FinancialReceipts period={period} refreshKey={refreshKey}/>}

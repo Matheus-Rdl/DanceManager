@@ -67,7 +67,8 @@ export default function FinancialPeriodSelector({ period, onChange, cashOnly = f
     setOpen(false);
   };
 
-  return <Box minW={0}>
+  return <>
+  <Box minW={0}>
     {/* Os quatro modos permanecem visíveis e independentes em cada aba. */}
     <Flex bg="white" border="1px solid #d7e2df" borderRadius="9px" p="5px" gap="4px" mb={2} minW={0}>
       {PERIOD_MODES.map(item => <Button key={item.id} flex="1" minW={0} h="34px" px={{ base: 1, md: 4 }}
@@ -150,8 +151,10 @@ export default function FinancialPeriodSelector({ period, onChange, cashOnly = f
       </Button>
     </Flex>
 
-    {/* Período efetivo aplicado às consultas desta aba (inclusive ao alternar de aba). */}
-    <Flex mt={2} bg="#edf6f3" border="1px solid #d8e9e3" borderRadius="8px"
+  </Box>
+    {/* EN: Only the applied period summary stays sticky; it must be a sibling of the controls in the page layout.
+         PT: Somente o resumo do período aplicado fica fixo; deve ficar no mesmo nível dos controles no layout da página. */}
+    <Flex position="sticky" top={0} zIndex={10} flexShrink={0} bg="#edf6f3" border="1px solid #d8e9e3" borderRadius="8px"
       px={{ base: 3, md: 4 }} py="9px" gap={2} align={{ base: "flex-start", sm: "center" }}
       justify="space-between" wrap="wrap" role="status" aria-live="polite">
       <Flex align="center" gap={2} minW={0}>
@@ -164,5 +167,5 @@ export default function FinancialPeriodSelector({ period, onChange, cashOnly = f
         {periodDetails}
       </Text>
     </Flex>
-  </Box>;
+  </>;
 }
