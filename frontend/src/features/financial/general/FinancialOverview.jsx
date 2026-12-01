@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Box, Button, Heading, HStack, SimpleGrid, Text, VStack } from "@chakra-ui/react";
-import { FiAlertCircle, FiArrowDownRight, FiArrowUpRight, FiBarChart2, FiCalendar, FiCheckCircle, FiClock, FiCreditCard, FiDatabase, FiDollarSign, FiMinus, FiPieChart } from "react-icons/fi";
+import { FiAlertCircle, FiArrowDownRight, FiArrowUpRight, FiBarChart2, FiCalendar, FiCheckCircle, FiClock, FiCreditCard, FiDatabase, FiDollarSign, FiMinus, FiPieChart, FiUsers, FiUser, FiCheckSquare } from "react-icons/fi";
 import financialServices from "../../../services/financialServices";
 import FinancialOverviewCharts from "./FinancialOverviewCharts";
 import { COLORS, formatDate, money, periodRange, shiftMonth } from "./financialPeriod";
@@ -20,8 +20,8 @@ function SectionHeading({ icon: Icon, title, description }) {
   </HStack>;
 }
 
-/* EN: Compact monthly fee indicator, using values already provided by the summary API.
-   PT: Card compacto de mensalidades, usando apenas dados existentes na API. */
+/* EN: Shared compact indicator using values already provided by the summary API.
+   PT: Card compacto compartilhado, usando dados fornecidos pela API de resumo. */
 function MonthlyStatCard({ icon: Icon, title, value, caption, tone = "green" }) {
   const colors = {
     green: { accent: "#075749", background: "#eff9f3", icon: "#0a7650" },
@@ -279,6 +279,27 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
         </SimpleGrid>
         <MonthlySettlementCard paidCount={summary?.paidFeesCount}
           totalCount={summary?.totalFeesCount} rate={summary?.feeSettlementRate} />
+      </VStack>
+
+      {/* EN: Reuse the existing overview cards. Receipts are already included in total income.
+          PT: Reutiliza os cards da Visão Geral. Recebimentos já compõem o total de entradas. */}
+      <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>
+        <SectionHeading icon={FiUser} title="Aulas particulares"
+          description="Recebimentos e aulas realizadas no período; saldo a receber e alunos ativos na situação atual da escola." />
+        <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
+          <MonthlyStatCard icon={FiDatabase} title="Recebido" tone="green"
+            value={summary?.privateLessons ? money(summary.privateLessons.received) : "—"}
+            caption="Pagamentos do período, conforme a conta selecionada." />
+          <MonthlyStatCard icon={FiClock} title="Saldo a receber" tone="warning"
+            value={summary?.privateLessons ? money(summary.privateLessons.outstandingAmount) : "—"}
+            caption="Saldo atual dos pacotes não cancelados, todas as contas." />
+          <MonthlyStatCard icon={FiUsers} title="Alunos ativos" tone="green"
+            value={summary?.privateLessons?.activeStudentsCount ?? "—"}
+            caption="Alunos distintos com pacotes em andamento." />
+          <MonthlyStatCard icon={FiCheckSquare} title="Aulas realizadas" tone="green"
+            value={summary?.privateLessons?.completedLessonsCount ?? "—"}
+            caption="Aulas particulares concluídas no período, toda a escola." />
+        </SimpleGrid>
       </VStack>
 
       <VStack align="stretch" gap={3} mt={{ base: 4, md: 6 }}>

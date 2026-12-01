@@ -4,6 +4,8 @@ import Expense from "../../models/Expense.js";
 import Revenue from "../../models/Revenue.js";
 import User from "../../models/User.js";
 import PrivateLessonPackage from "../../models/PrivateLessonPackage.js";
+import PrivateLesson from "../../models/PrivateLesson.js";
+import { getPrivateLessonOverview } from "./privateLessonOverview.js";
 import { withPrivateLessonDescriptions } from "./privateLessonMovementDescriptions.js";
 import { ensureAllExpenses } from "../expenses/expenseGeneration.js";
 import { schoolId, monthNow, isMonth, addMonths } from "../expenses/expenseRules.js";
@@ -111,7 +113,7 @@ export default class FinancialDataAccess {
        PT: Despesas próximas do vencimento consideram hoje, independentemente do período histórico. */
     const today = todayInBrazil();
     const lastDay = addCalendarDays(today, 6);
-    const [paid, outgoing, fees, dueExpenses, otherReceived, dueRevenues, upcomingExpenses, topExpenses] = await Promise.all([
+    const [paid, outgoing, fees, dueExpenses, otherReceived, dueRevenues, upcomingExpenses, topExpenses, privateLessons] = await Promise.all([
       Payment.aggregate([
         { $match: { ...activePayments, ...accountMatch, ...between("paidAt", from, after) } },
         { $group: { _id: null, total: { $sum: "$amount" } } }
@@ -128,7 +130,10 @@ export default class FinancialDataAccess {
         .select("amount status dueDate").lean(),
       Revenue.aggregate([
         { $match: { schoolId: schoolId(), status: "received", ...accountMatch, ...between("receivedAt", from, after) } },
-        { $group: { _id: null, total: { $sum: "$receivedAmount" } } }
+        /* EN: Private lessons are a subset of revenues, never additional cash inflows.
+           PT: Aulas particulares são parte dos proventos, nunca entradas adicionais. */
+        { $group: { _id: null, total: { $sum: "$receivedAmount" },
+          privateLessonsTotal: { $sum: { $cond: [{ $eq: ["$sourceType", "privateLesson"] }, "$receivedAmount", 0] } } } }
       ]),
       Revenue.find({ schoolId: schoolId(), reference: { $gte: from, $lte: to }, status: "pending" })
         .select("amount dueDate").lean(),
@@ -138,7 +143,8 @@ export default class FinancialDataAccess {
          PT: Cinco maiores despesas individuais pela data real do pagamento (não pela competência). */
       Expense.find({ schoolId: schoolId(), status: "paid", ...accountMatch, paidAmount: { $gt: 0 }, ...between("paidAt", from, after) })
         .select("id description category paidAmount paidAt -_id")
-        .sort({ paidAmount: -1, paidAt: -1, id: 1 }).limit(5).lean()
+        .sort({ paidAmount: -1, paidAt: -1, id: 1 }).limit(5).lean(),
+      getPrivateLessonOverview({ packageModel: PrivateLessonPackage, lessonModel: PrivateLesson, schoolId: schoolId(), from, after })
     ]);
     const monthlyFeesReceived = round(Number(paid[0]?.total || 0));
     const otherRevenuesReceived = round(Number(otherReceived[0]?.total || 0));
@@ -163,6 +169,7 @@ export default class FinancialDataAccess {
     return {
       from, to, received, monthlyFeesReceived, otherRevenuesReceived, expensesPaid, result: round(received - expensesPaid),
       expenseCategories,
+      privateLessons: { ...privateLessons, received: round(Number(otherReceived[0]?.privateLessonsTotal || 0)) },
       topExpenses: topExpenses.map(item => ({
         id: item.id, description: item.description, category: item.category,
         paidAt: item.paidAt, amount: round(Number(item.paidAmount) || 0)
