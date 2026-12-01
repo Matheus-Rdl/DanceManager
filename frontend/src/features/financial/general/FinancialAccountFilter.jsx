@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Box, Button, Flex, NativeSelect, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import Select from "react-select";
 import { FiFilter, FiRefreshCw } from "react-icons/fi";
 import financialAccountsServices from "../../../services/financialAccountsServices";
 import { COLORS } from "./financialPeriod";
@@ -23,6 +24,9 @@ export default function FinancialAccountFilter({ value = "", onChange, refreshKe
     return () => controller.abort();
   }, [refreshKey, retry]);
 
+  const options = accounts.map(account => ({ value: account.id, label: `${account.name}${account.active === false ? " (inativa)" : ""}` }));
+  const selected = value ? value.split(",").map(id => options.find(option => option.value === id) || { value: id, label: "Conta selecionada" }) : [];
+
   return <Flex bg="white" border="1px solid #d7e2df" borderRadius="9px" p={3}
     align={{ base: "stretch", sm: "center" }} gap={3} wrap="wrap">
     <Flex align="center" gap={2} minW={0}>
@@ -31,18 +35,26 @@ export default function FinancialAccountFilter({ value = "", onChange, refreshKe
         Filtrar por conta financeira
       </Text>
     </Flex>
-    <Box width={{ base: "100%", sm: "240px" }}>
-      <NativeSelect.Root size="sm" width="100%" disabled={loading}>
-        <NativeSelect.Field id="financial-account-filter" aria-label="Filtrar conta financeira"
-          value={value} onChange={event => onChange(event.target.value)}>
-          <option value="">Todas as contas</option>
-          {accounts.map(account => <option key={account.id} value={account.id}>
-            {account.name}{account.active === false ? " (inativa)" : ""}
-          </option>)}
-          {value && !accounts.some(account => account.id === value) && <option value={value}>Conta selecionada</option>}
-        </NativeSelect.Field>
-        <NativeSelect.Indicator/>
-      </NativeSelect.Root>
+    <Box width={{ base: "100%", sm: "320px" }} minW={0}>
+      {/* EN: Reuse the user registration multi-select pattern. Empty selection means all accounts.
+          PT: Reutiliza o padrão de seleção múltipla do cadastro. Seleção vazia significa todas as contas. */}
+      <Select inputId="financial-account-filter" aria-label="Filtrar contas financeiras"
+        isMulti isClearable closeMenuOnSelect={false} isDisabled={loading} isLoading={loading}
+        value={selected} options={options} placeholder="Todas as contas"
+        noOptionsMessage={() => "Nenhuma outra conta disponível"}
+        onChange={items => onChange((items || []).map(item => item.value).sort().join(","))}
+        classNamePrefix="react-select"
+        styles={{
+          control: (base, state) => ({ ...base, minHeight: "36px", backgroundColor: state.isDisabled ? "#f4f7f6" : "white",
+            borderColor: state.isFocused ? "#0b6b5b" : "#cfd9d7", boxShadow: state.isFocused ? "0 0 0 1px #0b6b5b" : "none",
+            borderRadius: "6px", fontSize: "13px", ":hover": { borderColor: state.isFocused ? "#0b6b5b" : "#8aa7a2" } }),
+          valueContainer: base => ({ ...base, padding: "2px 8px" }),
+          multiValue: base => ({ ...base, backgroundColor: "#e7f3f0", borderRadius: "4px" }),
+          multiValueLabel: base => ({ ...base, color: "#174f4a", fontSize: "12px" }),
+          multiValueRemove: base => ({ ...base, color: "#174f4a", ":hover": { backgroundColor: "#d4ebe6", color: "#063f39" } }),
+          placeholder: base => ({ ...base, color: "#7b8f8c", fontSize: "12px" }),
+          menu: base => ({ ...base, zIndex: 20, fontSize: "13px" })
+        }}/>
     </Box>
     {loading && <Text fontSize="11px" color={COLORS.gray}>Carregando contas...</Text>}
     {error && <Flex gap={2} align="center" wrap="wrap">

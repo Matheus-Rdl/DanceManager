@@ -8,6 +8,10 @@ const newestFirst = (a, b) =>
   String(a.id).localeCompare(String(b.id));
 
 export function buildFinancialMovements({ payments = [], fees = [], users = [], expenses = [], revenues = [] }, period = {}, { accountId = "" } = {}) {
+  /* EN: Use the same validated account match as the database query, before grouping installments.
+     PT: Usa o mesmo filtro validado da consulta ao banco, antes de agrupar parcelas. */
+  const selectedAccounts = Array.isArray(accountId?.$in) ? new Set(accountId.$in) : accountId ? new Set([accountId]) : null;
+  const matchesAccount = item => !selectedAccounts || selectedAccounts.has(item.accountId);
   const byFee = new Map(fees.map(item => [String(item.id), item]));
   const byUser = new Map(users.map(item => [String(item._id), item]));
   const groupedPayments = new Map();
@@ -18,7 +22,7 @@ export function buildFinancialMovements({ payments = [], fees = [], users = [], 
     const value = amount(payment.amount);
     /* EN: Filter each payment BEFORE grouping partial payments from different accounts.
        PT: Filtra cada parcela ANTES de agrupar pagamentos realizados em contas diferentes. */
-    if (accountId && payment.accountId !== accountId) continue;
+    if (!matchesAccount(payment)) continue;
     if (payment.status === "reversed" || value <= 0 || !payment.paidAt) continue;
     const feeId = String(payment.monthlyFeeId || payment.id);
     const user = byUser.get(String(payment.userId));
@@ -51,7 +55,7 @@ export function buildFinancialMovements({ payments = [], fees = [], users = [], 
   /* Expenses and revenues have one settlement record each in the current system.
      Despesas e proventos possuem uma quitação por lançamento no modelo atual. */
   for (const item of expenses) {
-    if (accountId && item.accountId !== accountId) continue;
+    if (!matchesAccount(item)) continue;
     const value = amount(item.paidAmount);
     if (item.status !== "paid" || !item.paidAt || value <= 0) continue;
     const date = String(item.paidAt).slice(0, 10);
@@ -62,7 +66,7 @@ export function buildFinancialMovements({ payments = [], fees = [], users = [], 
       details: [{ id: String(item.id), date, amount: value, method: item.method || "Não informado", accountId: item.accountId || null }] });
   }
   for (const item of revenues) {
-    if (accountId && item.accountId !== accountId) continue;
+    if (!matchesAccount(item)) continue;
     const value = amount(item.receivedAmount);
     if (item.status !== "received" || !item.receivedAt || value <= 0) continue;
     const date = String(item.receivedAt).slice(0, 10);

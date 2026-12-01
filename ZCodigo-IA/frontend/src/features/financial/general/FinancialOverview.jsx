@@ -279,7 +279,7 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
       </OverviewSection>
 
       <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("monthlyFees")} icon={FiCalendar} title="Mensalidades"
-          description="Recebimentos da conta selecionada; cobranças previstas, atrasadas e pendentes permanecem gerais.">
+          description="Recebimentos das contas selecionadas; cobranças previstas, atrasadas e pendentes permanecem gerais.">
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
           <MonthlyStatCard icon={FiCreditCard} title="Recebidas" value={money(summary?.monthlyFeesReceived)}
             caption="Pagamentos de mensalidades realizados no período." tone="green" />
@@ -301,7 +301,7 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
           <MonthlyStatCard icon={FiDatabase} title="Recebido" tone="green"
             value={summary?.privateLessons ? money(summary.privateLessons.received) : "—"}
-            caption="Pagamentos do período, conforme a conta selecionada." />
+            caption="Pagamentos do período, conforme as contas selecionadas." />
           <MonthlyStatCard icon={FiClock} title="Saldo a receber" tone="warning"
             value={summary?.privateLessons ? money(summary.privateLessons.outstandingAmount) : "—"}
             caption="Saldo atual dos pacotes não cancelados, todas as contas." />

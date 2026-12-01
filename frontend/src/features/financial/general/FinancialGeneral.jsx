@@ -31,8 +31,8 @@ export default function FinancialGeneral() {
   /* Um único filtro de período compartilhado entre todas as abas. */
   const [period, setPeriod] = useState(() => initialPeriod("month"));
   const [refreshKey,setRefreshKey] = useState(0);
-  /* EN: Keep one account filter across Overview and Movements without changing the bank balance cards.
-     PT: Compartilha o filtro entre Visão Geral e Movimentações sem alterar os cards de saldo bancário. */
+  /* EN: Share selected account IDs across Overview, Movements and Evolution without changing bank balances.
+     PT: Compartilha as contas selecionadas entre Visão Geral, Movimentações e Evolução sem alterar os saldos bancários. */
   const [accountId, setAccountId] = useState("");
   const updatePeriod = value => setPeriod(value);
   const refresh = () => setRefreshKey(key => key+1);
