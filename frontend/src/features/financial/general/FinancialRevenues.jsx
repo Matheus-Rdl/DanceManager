@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiList, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import revenuesServices, { revenueCategories } from "../../../services/revenuesServices";
+import FinancialAccountSelect from "../../../components/financial/FinancialAccountSelect.jsx";
+import useFinancialAccountSelection from "../../../hooks/useFinancialAccountSelection.js";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "./financialInitiators";
 import { integrationLabel, privateLessonHistoryEntry } from "./privateLessonHistoryView.js";
 import PrivateLessonHistoryEvent from "./PrivateLessonHistoryEvent.jsx";
@@ -12,9 +14,9 @@ const gray = COLORS.gray;
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const blankRevenue = month => ({
   description: "", category: "Outros", amount: "", dueDate: month === today().slice(0, 7) ? today() : `${month}-01`,
-  notes: "", initiatorKey: "", receivedNow: false, receivedAmount: "", receivedAt: today(), method: "Pix"
+  notes: "", initiatorKey: "", receivedNow: false, receivedAmount: "", receivedAt: today(), method: "Pix", accountId: undefined
 });
-const blankReceipt = amount => ({ receivedAmount: amount || "", receivedAt: today(), method: "Pix", notes: "", initiatorKey: "" });
+const blankReceipt = amount => ({ receivedAmount: amount || "", receivedAt: today(), method: "Pix", notes: "", initiatorKey: "", accountId: undefined });
 const paymentMethods = ["Pix", "Dinheiro", "Cartão", "Transferência", "Boleto", "Outro"];
 const badges = {
   received: { label: "Recebido", bg: "#e1f5e8", color: "#147c3b" },
@@ -29,7 +31,7 @@ const historyLabels = {
 const auditLabels = {
   description: "Descrição", category: "Categoria", amount: "Valor previsto", dueDate: "Data prevista",
   reference: "Competência", receivedAmount: "Valor recebido", receivedAt: "Data de recebimento",
-  method: "Forma", notes: "Observações", status: "Situação", initiator: "Responsável"
+  method: "Forma", notes: "Observações", status: "Situação", initiator: "Responsável", accountId: "Conta financeira"
 };
 const fieldStyle = { h: "38px", fontSize: "12px", borderColor: "#cedbd8", borderRadius: "7px" };
 function Field({ label, children }) {
@@ -67,6 +69,10 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
   const openedFromStatement = useRef(null);
+  /* EN: Only actual receipts need an account; an edit must preserve the stored account.
+     PT: Somente recebimentos efetivos exigem conta; a edição deve preservar a conta gravada. */
+  const needsAccount = dialog === "receive" || (dialog === "form" && (editing?.status === "received" || (!editing && form.receivedNow)));
+  const accountSelection = useFinancialAccountSelection(dialog === "receive" ? receipt.accountId : form.accountId, { enabled: needsAccount, refreshKey });
 
   useEffect(() => {
     let active = true;
@@ -98,7 +104,7 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const close = () => { if (!saving) { setDialog(""); setEditing(null); setReason(""); setActionError(""); } };
   const openCreate = () => { setEditing(null); setForm(blankRevenue(defaultMonth)); setReason(""); setActionError(""); setDialog("form"); };
   const openEdit = item => {
-    setEditing(item); setForm({ ...blankRevenue(defaultMonth), ...item, amount: String(item.amount), receivedAmount: item.receivedAmount == null ? "" : String(item.receivedAmount), initiatorKey: item.initiator?.key || "" });
+    setEditing(item); setForm({ ...blankRevenue(defaultMonth), ...item, accountId: item.status === "received" ? item.accountId ?? null : undefined, amount: String(item.amount), receivedAmount: item.receivedAmount == null ? "" : String(item.receivedAmount), initiatorKey: item.initiator?.key || "" });
     setReason(""); setActionError(""); setDialog("form");
   };
   const openReceive = item => {
@@ -118,14 +124,20 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
     finally { setSaving(false); }
   };
   const fields = () => ({ description: form.description, category: form.category, amount: Number(form.amount), dueDate: form.dueDate, notes: form.notes, initiatorKey: form.initiatorKey });
-  const formReceipt = () => ({ receivedAmount: Number(form.receivedAmount), receivedAt: form.receivedAt, method: form.method });
-  const save = () => mutate(() => editing ? revenuesServices.update(editing.id, {
-    ...fields(), ...(editing.status === "received" ? { ...formReceipt(), reason } : {})
-  }) : revenuesServices.create({
-    ...fields(), receivedNow: form.receivedNow,
-    ...(form.receivedNow ? formReceipt() : {})
-  }));
-  const registerReceipt = () => mutate(() => revenuesServices.receive(editing.id, { ...receipt, receivedAmount: Number(receipt.receivedAmount) }));
+  const formReceipt = () => ({ receivedAmount: Number(form.receivedAmount), receivedAt: form.receivedAt, method: form.method, accountId: accountSelection.selectedAccountId });
+  const save = () => {
+    if (needsAccount && !accountSelection.canSubmit) { setActionError("Selecione uma conta financeira ativa."); return; }
+    return mutate(() => editing ? revenuesServices.update(editing.id, {
+      ...fields(), ...(editing.status === "received" ? { ...formReceipt(), reason } : {})
+    }) : revenuesServices.create({
+      ...fields(), receivedNow: form.receivedNow,
+      ...(form.receivedNow ? formReceipt() : {})
+    }));
+  };
+  const registerReceipt = () => {
+    if (!accountSelection.canSubmit) { setActionError("Selecione uma conta financeira ativa."); return; }
+    return mutate(() => revenuesServices.receive(editing.id, { ...receipt, receivedAmount: Number(receipt.receivedAmount), accountId: accountSelection.selectedAccountId }));
+  };
   const cancel = () => mutate(() => revenuesServices.cancel(editing.id, reason));
   const remove = () => mutate(() => revenuesServices.remove(editing.id));
   const canDelete = item => item.sourceType === "manual" && item.status === "pending" && !item.receivedAt && item.receivedAmount == null &&
@@ -176,6 +188,7 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
           <SimpleGrid columns={2} gap={3}><Field label="Valor recebido (R$)"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={receipt.receivedAmount} onChange={e => changeReceipt("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={receipt.receivedAt} onChange={e => changeReceipt("receivedAt", e.target.value)}/></Field></SimpleGrid>
           <Field label="Responsável pelo recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field aria-label="Responsável pelo recebimento" required value={receipt.initiatorKey} onChange={e => changeReceipt("initiatorKey", e.target.value)}><option value="">Selecione...</option>{financialInitiators.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
           <Field label="Forma de recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field value={receipt.method} onChange={e => changeReceipt("method", e.target.value)}>{paymentMethods.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
+          <FinancialAccountSelect selection={accountSelection} onChange={value => changeReceipt("accountId", value)} label="Conta de destino" disabled={saving} helperText="Conta financeira que recebeu o valor."/>
           <Field label="Observações (opcional)"><Input {...fieldStyle} maxLength={500} value={receipt.notes} onChange={e => changeReceipt("notes", e.target.value)}/></Field>
         </> : dialog === "form" ? <>
           <Field label="Descrição"><Input {...fieldStyle} maxLength={180} placeholder="Ex.: Venda de camisetas" value={form.description} onChange={e => change("description", e.target.value)}/></Field>
@@ -186,13 +199,14 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
           {((form.receivedNow && !editing) || editing?.status === "received") && <>
             <SimpleGrid columns={2} gap={3}><Field label="Valor efetivamente recebido"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={form.receivedAmount} onChange={e => change("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={form.receivedAt || today()} onChange={e => change("receivedAt", e.target.value)}/></Field></SimpleGrid>
             <Field label="Forma de recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field value={form.method || "Pix"} onChange={e => change("method", e.target.value)}>{paymentMethods.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
+            <FinancialAccountSelect selection={accountSelection} onChange={value => change("accountId", value)} label="Conta de destino" disabled={saving} helperText="Conta financeira que recebeu o valor."/>
           </>}
           <Field label="Observações (opcional)"><Input {...fieldStyle} maxLength={500} value={form.notes} onChange={e => change("notes", e.target.value)}/></Field>
           {editing?.status === "received" && <><Field label="Justificativa obrigatória para correção"><Textarea fontSize="12px" minH="80px" maxLength={500} placeholder="Explique a alteração" value={reason} onChange={e => setReason(e.target.value)}/></Field><Text fontSize="11px" color={gray}>O histórico preserva os valores anteriores e o resultado financeiro será recalculado.</Text></>}
         </> : null}
         {actionError && <Text color="#bd3030" fontSize="12px"><FiAlertCircle style={{ display: "inline" }}/> {actionError}</Text>}
       </VStack></Dialog.Body>
-      <Dialog.Footer><Button variant="outline" onClick={close} disabled={saving}>{dialog === "history" ? "Fechar" : "Voltar"}</Button>{dialog !== "history" && <Button bg={dialog === "delete" ? "#b32f32" : green} color="white" loading={saving} disabled={((dialog === "cancel" || (dialog === "form" && editing?.status === "received")) && !reason.trim()) || (dialog === "form" && !form.initiatorKey) || (dialog === "receive" && !receipt.initiatorKey)} onClick={dialog === "receive" ? registerReceipt : dialog === "cancel" ? cancel : dialog === "delete" ? remove : save}>{dialog === "receive" ? "Confirmar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir definitivamente" : editing ? "Salvar alterações" : "Cadastrar provento"}</Button>}</Dialog.Footer>
+      <Dialog.Footer><Button variant="outline" onClick={close} disabled={saving}>{dialog === "history" ? "Fechar" : "Voltar"}</Button>{dialog !== "history" && <Button bg={dialog === "delete" ? "#b32f32" : green} color="white" loading={saving} disabled={((dialog === "cancel" || (dialog === "form" && editing?.status === "received")) && !reason.trim()) || (dialog === "form" && !form.initiatorKey) || (dialog === "receive" && !receipt.initiatorKey) || (needsAccount && !accountSelection.canSubmit)} onClick={dialog === "receive" ? registerReceipt : dialog === "cancel" ? cancel : dialog === "delete" ? remove : save}>{dialog === "receive" ? "Confirmar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir definitivamente" : editing ? "Salvar alterações" : "Cadastrar provento"}</Button>}</Dialog.Footer>
       <Dialog.CloseTrigger asChild><Button size="sm" variant="ghost" position="absolute" right="9px" top="9px" onClick={close}><FiX/></Button></Dialog.CloseTrigger>
     </Dialog.Content></Dialog.Positioner></Portal></Dialog.Root>
   </VStack>;
