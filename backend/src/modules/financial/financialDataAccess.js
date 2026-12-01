@@ -139,9 +139,9 @@ export default class FinancialDataAccess {
         .select("amount dueDate").lean(),
       Expense.find({ schoolId: schoolId(), status: "pending", dueDate: { $gte: today, $lte: lastDay } })
         .select("amount").lean(),
-      /* EN: Top five individual paid expenses by real payment date (not competency).
-         PT: Cinco maiores despesas individuais pela data real do pagamento (não pela competência). */
-      Expense.find({ schoolId: schoolId(), status: "paid", ...accountMatch, paidAmount: { $gt: 0 }, ...between("paidAt", from, after) })
+      /* EN: Top five individual paid expenses by real payment date, excluding pro-labore only here.
+         PT: Cinco maiores despesas individuais pela data real do pagamento, sem pró-labore apenas aqui. */
+      Expense.find({ schoolId: schoolId(), status: "paid", ...accountMatch, category: { $ne: "Pró-labore" }, paidAmount: { $gt: 0 }, ...between("paidAt", from, after) })
         .select("id description category paidAmount paidAt -_id")
         .sort({ paidAmount: -1, paidAt: -1, id: 1 }).limit(5).lean(),
       getPrivateLessonOverview({ packageModel: PrivateLessonPackage, lessonModel: PrivateLesson, schoolId: schoolId(), from, after })

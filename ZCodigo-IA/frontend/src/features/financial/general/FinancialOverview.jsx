@@ -138,7 +138,7 @@ function TopExpensesCard({ items }) {
   return <Box bg="white" border="1px solid #dfe8e4" borderRadius="13px" p={{ base: 3, md: 4 }} minW={0}
     boxShadow="0 3px 12px rgba(7,63,51,0.055)">
     {!expenses.length ? <Text py={5} color={COLORS.gray} fontSize="12px" textAlign="center">
-      Nenhuma despesa paga no período selecionado.
+      Nenhuma despesa elegível no período selecionado.
     </Text> : <VStack align="stretch" gap={3}>
       {expenses.map((item, index) => <Box key={item.id || `${item.description}-${item.paidAt}-${index}`} minW={0}>
         <HStack justify="space-between" align="center" gap={3} mb={2}>
@@ -168,6 +168,9 @@ function TopExpensesCard({ items }) {
         </Box>
       </Box>)}
     </VStack>}
+    <Text mt={3} pt={2} borderTop="1px solid #e1e9e7" fontSize="10px" color={COLORS.gray}>
+      Pró-labore não considerado neste ranking.
+    </Text>
   </Box>;
 }
 
