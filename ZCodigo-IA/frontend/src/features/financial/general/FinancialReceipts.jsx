@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Button, Flex, Heading, HStack, Input, NativeSelect, SimpleGrid, Table, Text, VStack } from "@chakra-ui/react";
-import { FiArrowDownRight, FiArrowUpRight, FiCreditCard, FiDollarSign, FiMinus, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
+import { FiArrowDownRight, FiArrowUpRight, FiCreditCard, FiDollarSign, FiDownload, FiEye, FiMinus, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
 import financialServices from "../../../services/financialServices";
+import financialAccountsServices from "../../../services/financialAccountsServices";
+import { generateExcelReceipts } from "../../../services/reports/financial/excelReceipts.js";
 import Pagination, { PaginationPageSize } from "../../../components/ui/Pagination.jsx";
 import usePagination from "../../../hooks/usePagination.js";
+import FinancialReceiptDetailsDialog from "./FinancialReceiptDetailsDialog.jsx";
 import FinancialReceiptsCharts from "./FinancialReceiptsCharts";
 import FinancialReceiptPlansChart from "./FinancialReceiptPlansChart.jsx";
 import { previousReceiptRange, receiptChange, summarizeReceiptIndicators } from "./financialReceiptIndicators.js";
@@ -125,9 +128,14 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
   const [retry,setRetry]=useState(0);
   const [search,setSearch]=useState("");
   const [method,setMethod]=useState("");
+  const [selectedReceipt,setSelectedReceipt]=useState(null);
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState("");
+  const [loadedRequest,setLoadedRequest]=useState(null);
+  const requestKey = JSON.stringify([from,to,refreshKey,retry]);
   useEffect(()=>{
     let active=true;
-    setLoading(true);setError("");setReceipts([]);
+    setLoading(true);setError("");setReceipts([]);setLoadedRequest(null);setExportError("");
     setComparisonLoading(true);setPreviousDashboard(null);
     setStatusLoading(true);setStatusError("");setStatusSummary(null);
     /* EN: Fee status follows the selected competency; receipts follow paidAt.
@@ -135,7 +143,7 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     financialServices.getPeriodSummary({from,to}).then(summary=>{if(active) setStatusSummary(summary);})
       .catch(err=>{if(active) setStatusError(err.message||"Falha ao consultar mensalidades.");})
       .finally(()=>{if(active) setStatusLoading(false);});
-    financialServices.getReceipts({from,to,includeReversed:"true",includePlan:"true"}).then(rows=>{if(active) setReceipts(Array.isArray(rows)?rows:[]);})
+    financialServices.getReceipts({from,to,includeReversed:"true",includePlan:"true"}).then(rows=>{if(active) { setReceipts(Array.isArray(rows)?rows:[]);setLoadedRequest(requestKey); }})
       .catch(err=>{if(active) setError(err.message||"Falha ao carregar recebimentos.");})
       .finally(()=>{if(active) setLoading(false);});
     /* EN: Fetch the preceding interval independently so a comparison failure never hides current receipts.
@@ -162,6 +170,20 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
   const { pageItems, page, pageSize, setPage, setPageSize } = pagination;
   const total = filtered.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const methods = [...new Set(confirmed.map(item => item.method).filter(Boolean))].sort();
+  const canExport = !loading && !error && !exporting && loadedRequest === requestKey && filtered.length > 0;
+  /* EN: Export a snapshot of all filtered history rows, independently of pagination.
+     PT: Exporta uma cópia de todo o histórico filtrado, independentemente da paginação. */
+  const exportExcel = async () => {
+    if (!canExport) return;
+    setExportError("");setExporting(true);
+    try {
+      const accounts = filtered.some(item => item.accountId) ? await financialAccountsServices.list() : [];
+      if (!Array.isArray(accounts)) throw new Error("Resposta inválida ao consultar as contas financeiras.");
+      await generateExcelReceipts({ payments: filtered, accounts, from, to });
+    } catch (err) {
+      setExportError(err?.message || "Não foi possível gerar o arquivo Excel.");
+    } finally { setExporting(false); }
+  };
 
   /* EN: KPI cards and method chart follow the global financial period. The search
      and payment-method controls remain local to the payment history below.
@@ -200,7 +222,12 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     <Box bg="white" border="1px solid #e1e9e7" borderRadius="12px" overflow="hidden" boxShadow="0 3px 12px rgba(7,63,51,0.04)">
     <Flex align="center" justify="space-between" p={3} borderBottom="1px solid #e6ecea" gap={2} wrap="wrap">
       <Box><Heading fontSize="15px" color={COLORS.green}>Histórico de pagamentos de mensalidades</Heading><Text fontSize="11px" color={COLORS.gray}>{filtered.length} pagamento(s) • Total filtrado: {money(total)}</Text></Box>
+      <Button size="sm" bg={COLORS.green} color="white" _hover={{ bg: "#043c34" }}
+        loading={exporting} disabled={!canExport} onClick={exportExcel}>
+        <FiDownload/> Exportar Excel
+      </Button>
     </Flex>
+    {exportError && <Text role="alert" px={3} pt={3} color={COLORS.red} fontSize="11px">{exportError}</Text>}
     <Flex p={3} gap={2} wrap="wrap">
       <Input aria-label="Pesquisar recebimentos" size="sm" maxW={{base:"100%",md:"290px"}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aluno, matrícula ou competência..."/>
       <NativeSelect.Root size="sm" width={{base:"100%",md:"185px"}}><NativeSelect.Field aria-label="Filtrar forma de pagamento" value={method} onChange={e=>setMethod(e.target.value)}><option value="">Todas as formas</option>{methods.map(m=><option key={m}>{m}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
@@ -212,12 +239,13 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     {error && <Box p={4}><Text fontSize="12px" color={COLORS.red}>{error}</Text><Button size="xs" mt={2} onClick={()=>setRetry(v=>v+1)}>Tentar novamente</Button></Box>}
     {!loading && !error && filtered.length===0 && <Box textAlign="center" p={9}><FiCreditCard color="#97aaa7" size={26} style={{margin:"0 auto 8px"}}/><Text fontSize="12px" color={COLORS.green} fontWeight="700">Nenhum pagamento de mensalidade encontrado</Text><Text fontSize="11px" color={COLORS.gray}>Confira os filtros ou selecione outro período.</Text></Box>}
     {!loading && !error && filtered.length>0 && <>
-      <Box display={{base:"none",md:"block"}} overflowX="auto"><Table.Root size="sm" minW="720px"><Table.Header bg="#f4f8f7"><Table.Row>{["Pagamento", "Aluno", "Matrícula", "Mensalidade", "Forma", "Valor recebido"].map(label=><Table.ColumnHeader key={label} fontSize="11px" color={COLORS.green}>{label}</Table.ColumnHeader>)}</Table.Row></Table.Header>
-      <Table.Body>{pageItems.map(item=><Table.Row key={item.id}><Table.Cell fontSize="11px">{formatDate(item.paidAt)}</Table.Cell><Table.Cell fontWeight="600" fontSize="11px">{item.student?.name||"—"}</Table.Cell><Table.Cell fontSize="11px">{item.student?.mat||"—"}</Table.Cell><Table.Cell fontSize="11px">{formatMonth(item.monthlyFee?.reference)}</Table.Cell><Table.Cell fontSize="11px">{item.method}</Table.Cell><Table.Cell fontSize="11px" color="#147c3b" fontWeight="700">{money(item.amount)}</Table.Cell></Table.Row>)}</Table.Body></Table.Root></Box>
-      <VStack p={3} gap={2} display={{base:"flex",md:"none"}} align="stretch">{pageItems.map(item=><Box key={item.id} border="1px solid #d7e2df" borderRadius="8px" p={3}><Flex justify="space-between" gap={2}><Text fontSize="12px" fontWeight="700" color={COLORS.green}>{item.student?.name||"Aluno"}</Text><Text fontSize="12px" fontWeight="700" color="#147c3b">{money(item.amount)}</Text></Flex><Text mt={1} fontSize="11px" color={COLORS.gray}>{formatDate(item.paidAt)} • {item.method} • {formatMonth(item.monthlyFee?.reference)}</Text></Box>)}</VStack>
+      <Box display={{base:"none",md:"block"}} overflowX="auto"><Table.Root size="sm" minW="720px"><Table.Header bg="#f4f8f7"><Table.Row>{["Pagamento", "Aluno", "Matrícula", "Mensalidade", "Forma", "Valor recebido", "Detalhes"].map(label=><Table.ColumnHeader key={label} fontSize="11px" color={COLORS.green}>{label}</Table.ColumnHeader>)}</Table.Row></Table.Header>
+      <Table.Body>{pageItems.map(item=><Table.Row key={item.id} cursor="pointer" _hover={{ bg: "#f4f8f7" }} onClick={()=>setSelectedReceipt(item)}><Table.Cell fontSize="11px">{formatDate(item.paidAt)}</Table.Cell><Table.Cell fontWeight="600" fontSize="11px">{item.student?.name||"—"}</Table.Cell><Table.Cell fontSize="11px">{item.student?.mat||"—"}</Table.Cell><Table.Cell fontSize="11px">{formatMonth(item.monthlyFee?.reference)}</Table.Cell><Table.Cell fontSize="11px">{item.method}</Table.Cell><Table.Cell fontSize="11px" color="#147c3b" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><Button size="xs" variant="ghost" color={COLORS.green} aria-label={`Ver detalhes da mensalidade de ${item.student?.name || "aluno"}`} onClick={event=>{event.stopPropagation();setSelectedReceipt(item);}}><FiEye/></Button></Table.Cell></Table.Row>)}</Table.Body></Table.Root></Box>
+      <VStack p={3} gap={2} display={{base:"flex",md:"none"}} align="stretch">{pageItems.map(item=><Box key={item.id} as="button" type="button" textAlign="left" cursor="pointer" border="1px solid #d7e2df" borderRadius="8px" p={3} _hover={{ bg: "#f4f8f7" }} onClick={()=>setSelectedReceipt(item)}><Flex justify="space-between" gap={2}><Text fontSize="12px" fontWeight="700" color={COLORS.green}>{item.student?.name||"Aluno"}</Text><Text fontSize="12px" fontWeight="700" color="#147c3b">{money(item.amount)}</Text></Flex><Text mt={1} fontSize="11px" color={COLORS.gray}>{formatDate(item.paidAt)} • {item.method} • {formatMonth(item.monthlyFee?.reference)}</Text><Flex mt={2} gap={1} align="center" color={COLORS.green}><FiEye size={13}/><Text fontSize="10px" fontWeight="600">Ver detalhes</Text></Flex></Box>)}</VStack>
       <Pagination total={filtered.length} page={page} pageSize={pageSize} onPageChange={setPage}
         showPageSize={false} label="Paginação do histórico de pagamentos de mensalidades"/>
     </>}
   </Box>
+    {selectedReceipt && <FinancialReceiptDetailsDialog key={selectedReceipt.monthlyFeeId || selectedReceipt.id} receipt={selectedReceipt} onClose={()=>setSelectedReceipt(null)}/>}
   </VStack>;
 }

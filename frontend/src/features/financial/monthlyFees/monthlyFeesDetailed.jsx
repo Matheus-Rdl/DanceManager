@@ -16,6 +16,7 @@ import monthlyFeesServices from "../../../services/monthlyFeesServices";
 import contractsServices from "../../../services/contractsServices";
 import paymentsServices from "../../../services/paymentsServices";
 import PaymentManagementDialog from "../../../components/financial/PaymentManagementDialog";
+import MonthlyFeeDetailsDialog from "../../../components/financial/MonthlyFeeDetailsDialog.jsx";
 const money = (value) => new Intl.NumberFormat("pt-BR", {
   style: "currency", currency: "BRL"
 }).format(Number(value) || 0);
@@ -482,45 +483,9 @@ export default function MonthlyFeesDetailed() {
       {selected && (
         <>
           {/* Mobile: detalhes da mensalidade em primeiro Dialog */}
-          <Dialog.Root open={detailsOpen} onOpenChange={(e) => { if (!e.open) setDetailsOpen(false); }} size="md">
-            <Portal><Dialog.Backdrop /><Dialog.Positioner>
-              <Dialog.Content mx={3} maxW="430px" borderRadius="10px">
-                <Dialog.Header><Dialog.Title color="#063f39">Detalhes da mensalidade</Dialog.Title></Dialog.Header>
-                <Dialog.Body>
-                  <VStack align="stretch" gap={3}>
-                    <Flex justify="space-between" align="center" gap={2}>
-                      <Text fontWeight="700" color="#174f4a">{referenceBR(selected.reference)}</Text>
-                      <StatusBadge status={selected.status} />
-                    </Flex>
-                    <Box bg="#f3f6f5" p={3} borderRadius="8px">
-                      <Text fontSize="10px" color="#60777c">Período da mensalidade</Text>
-                      <Text fontSize="11px">{dateBR(selected.periodStart)} até {dateBR(selected.periodEnd)}</Text>
-                    </Box>
-                    {[["Vencimento", dateBR(selected.dueDate)], ["Valor da mensalidade", money(selected.amount)], ["Valor pago", money(paidAmount)], ["Saldo em aberto", money(balance)]].map(([label, value]) => (
-                      <Flex key={label} justify="space-between" borderBottom="1px solid #edf1f0" py={2} gap={2}>
-                        <Text fontSize="11px" color="#60777c">{label}</Text>
-                        <Text fontSize="11px" fontWeight="700">{value}</Text>
-                      </Flex>
-                    ))}
-                    <Heading fontSize="13px" color="#174f4a">Pagamentos registrados</Heading>
-                    {paymentsLoading && <Text fontSize="11px">Carregando pagamentos...</Text>}
-                    {!paymentsLoading && selectedPayments.length === 0 && <Text fontSize="11px" color="#60777c">Nenhum pagamento registrado.</Text>}
-                    {selectedPayments.map((payment) => (
-                      <Box key={payment.id} p={2} border="1px solid #e2e8e7" borderRadius="8px">
-                        <Text fontSize="12px" fontWeight="700">{money(payment.amount)}</Text>
-                        <Text fontSize="10px" color="#60777c">{payment.method} • {dateBR(payment.paidAt)}</Text>
-                      </Box>
-                    ))}
-                  </VStack>
-                </Dialog.Body>
-                <Dialog.Footer>
-                  <Button variant="outline" onClick={() => setDetailsOpen(false)}>Fechar</Button>
-                  <Button bg="#003f36" color="white" disabled={balance <= 0 || selected.status === "cancelled"} onClick={openPayment}><FiPlus /> Registrar pagamento</Button>
-                </Dialog.Footer>
-                <Dialog.CloseTrigger asChild><Button position="absolute" top="10px" right="10px" variant="ghost" size="sm"><FiX /></Button></Dialog.CloseTrigger>
-              </Dialog.Content>
-            </Dialog.Positioner></Portal>
-          </Dialog.Root>
+          <MonthlyFeeDetailsDialog open={detailsOpen} onClose={() => setDetailsOpen(false)}
+            fee={selected} payments={selectedPayments} paymentsLoading={paymentsLoading}
+            readOnly={false} onRegisterPayment={openPayment}/>
           {/* Modal de pagamento */}
           <Dialog.Root open={paymentOpen}
             onOpenChange={(e) => { if (!e.open) closePayment(); }}>

@@ -300,7 +300,7 @@ export default class FinancialDataAccess {
     const includePlan = filters.includePlan === "true";
     const query = { ...(includeReversed ? {} : activePayments), ...between("paidAt", from, after) };
     const paymentsQuery = Payment.find(query);
-    if (includeReversed) paymentsQuery.select(`id monthlyFeeId userId amount method paidAt createdAt status${includePlan ? " contractId" : ""}`);
+    if (includeReversed) paymentsQuery.select(`id monthlyFeeId userId amount method paidAt createdAt status accountId${includePlan ? " contractId" : ""}`);
     const payments = await paymentsQuery.sort({ paidAt: -1, createdAt: -1 }).lean();
     const monthlyFeeIds = [...new Set(payments.map(p => p.monthlyFeeId).filter(Boolean))];
     const userIds = [...new Set(payments.map(p => p.userId).filter(Boolean))];
