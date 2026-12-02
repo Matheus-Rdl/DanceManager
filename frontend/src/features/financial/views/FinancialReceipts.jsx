@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Button, Flex, Heading, HStack, Input, NativeSelect, SimpleGrid, Table, Text, VStack } from "@chakra-ui/react";
-import { FiArrowDownRight, FiArrowUpRight, FiCreditCard, FiDollarSign, FiDownload, FiEye, FiMinus, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
+import { FiCreditCard, FiDollarSign, FiDownload, FiEye, FiPieChart, FiRotateCcw, FiUsers } from "react-icons/fi";
 import financialServices from "../../../services/financial/financialServices.js";
 import financialAccountsServices from "../../../services/financial/financialAccountsServices.js";
 import { generateExcelReceipts } from "../../../services/reports/financial/excelReceipts.js";
@@ -11,6 +11,7 @@ import FinancialReceiptsCharts from "../components/charts/FinancialReceiptsChart
 import FinancialReceiptPlansChart from "../components/charts/FinancialReceiptPlansChart.jsx";
 import { previousReceiptRange, receiptChange, summarizeReceiptIndicators } from "../utils/financialReceiptIndicators.js";
 import { COLORS, money, formatDate, formatMonth, periodRange } from "../utils/financialPeriod.js";
+import FinancialStatCard from "../components/cards/FinancialStatCard.jsx";
 
 /* EN: Match the Overview screen's card borders, typography, icon circles and spacing.
    PT: Replica bordas, tipografia, círculos dos ícones e espaçamentos da Visão Geral. */
@@ -42,31 +43,6 @@ function groupPaymentMethods(payments) {
       count: ordered.slice(4).reduce((sum, item) => sum + item.count, 0) }
   ] : ordered;
   return visible.map((item, index) => ({ ...item, color: RECEIPT_COLORS.chart[index] }));
-}
-
-function ReceiptStatCard({ icon: Icon, title, value, caption, comparison, intent = "institutional" }) {
-  const accent = RECEIPT_COLORS[intent] || RECEIPT_COLORS.institutional;
-  const pale = intent === "danger" ? "#fff0f0" : intent === "success" ? "#eaf8f0" : "#eff6f3";
-  const direction = comparison?.direction || 0;
-  const DetailIcon = direction > 0 ? FiArrowUpRight : direction < 0 ? FiArrowDownRight : FiMinus;
-  const favorable = intent === "danger" ? direction < 0 : direction > 0;
-  const comparisonColor = comparison?.neutral ? COLORS.gray : favorable ? "#128153" : "#c42c32";
-  return <Box minW={0} bg={`linear-gradient(145deg, #ffffff 65%, ${pale} 125%)`}
-    border={`1px solid ${RECEIPT_COLORS.border}`} borderRadius="12px" p={{ base: 3, md: 4 }}
-    boxShadow="0 3px 12px rgba(7,63,51,0.04)">
-    <HStack align="center" gap={2} mb={3}>
-      <Flex flexShrink={0} w="30px" h="30px" align="center" justify="center" borderRadius="full" bg={pale} color={accent}>
-        <Icon size={17}/>
-      </Flex>
-      <Text color="#213b33" fontSize={{ base: "11px", md: "12px" }} fontWeight="600" lineHeight="1.35">{title}</Text>
-    </HStack>
-    <Heading as="p" fontSize={{ base: "18px", md: "21px" }} color={accent} fontWeight="800" lineHeight="1.2" fontVariantNumeric="tabular-nums">{value}</Heading>
-    {comparison && <HStack mt={2} gap={1} align="center" color={comparisonColor}>
-      {!comparison.neutral && <Box flexShrink={0}><DetailIcon size={14}/></Box>}
-      <Text fontSize={{ base: "10px", md: "11px" }} fontWeight={comparison.neutral ? "500" : "600"} lineHeight="1.4">{comparison.label}</Text>
-    </HStack>}
-    <Text mt={2} fontSize="10px" color={RECEIPT_COLORS.muted} lineHeight="1.5">{caption}</Text>
-  </Box>;
 }
 
 function ReceiptSectionTitle({ icon: Icon, title, description }) {
@@ -203,15 +179,15 @@ export default function FinancialReceipts({ period, refreshKey=0 }) {
     <ReceiptSectionTitle icon={FiCreditCard} title="Recebimentos de Mensalidades"
       description="Entradas realizadas, conforme a data de cada pagamento, e não a competência da cobrança."/>
     <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
-      <ReceiptStatCard icon={FiDollarSign} title="Recebido líquido" intent="success"
+      <FinancialStatCard variant="receipt" icon={FiDollarSign} title="Recebido líquido" tone="success"
         value={pendingValue(toMoney(dashboard.receivedCents))} comparison={comparisonFor("receivedCents")} caption="Soma dos pagamentos válidos, sem os estornados."/>
-      <ReceiptStatCard icon={FiCreditCard} title="Pagamentos realizados"
+      <FinancialStatCard variant="receipt" icon={FiCreditCard} title="Pagamentos realizados"
         value={pendingValue(dashboard.paymentsCount.toLocaleString("pt-BR"))} comparison={comparisonFor("paymentsCount")}
         caption="Quantidade de transações válidas no período."/>
-      <ReceiptStatCard icon={FiRotateCcw} title="Valores estornados" intent="danger"
+      <FinancialStatCard variant="receipt" icon={FiRotateCcw} title="Valores estornados" tone="danger"
         value={pendingValue(toMoney(dashboard.reversedCents))} comparison={comparisonFor("reversedCents")}
         caption={`${countLabel(dashboard.reversedCount, "pagamento revertido", "pagamentos revertidos")} originalmente realizados neste período (estorno administrativo).`}/>
-      <ReceiptStatCard icon={FiUsers} title="Alunos pagantes"
+      <FinancialStatCard variant="receipt" icon={FiUsers} title="Alunos pagantes"
         value={pendingValue(dashboard.payingStudents.toLocaleString("pt-BR"))} comparison={comparisonFor("payingStudents")}
         caption="Alunos distintos com pelo menos um pagamento válido."/>
     </SimpleGrid>

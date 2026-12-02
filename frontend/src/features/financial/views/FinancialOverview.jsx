@@ -5,6 +5,7 @@ import financialServices from "../../../services/financial/financialServices.js"
 import FinancialOverviewCharts from "../components/charts/FinancialOverviewCharts.jsx";
 import { COLORS, formatDate, money, periodRange, shiftMonth } from "../utils/financialPeriod.js";
 import FinancialOverviewMiniTimeline from "../components/charts/FinancialOverviewMiniTimeline.jsx";
+import FinancialStatCard from "../components/cards/FinancialStatCard.jsx";
 
 /* EN: Keep a shared collapsible header and preserve the contents while closed.
    PT: Mantém um cabeçalho expansível compartilhado e preserva o conteúdo ao recolher. */
@@ -30,29 +31,6 @@ function OverviewSection({ icon: Icon, title, description, expanded, onToggle, m
       <VStack align="stretch" gap={3}>{children}</VStack>
     </Box>
   </VStack>;
-}
-
-/* EN: Shared compact indicator using values already provided by the summary API.
-   PT: Card compacto compartilhado, usando dados fornecidos pela API de resumo. */
-function MonthlyStatCard({ icon: Icon, title, value, caption, tone = "green" }) {
-  const colors = {
-    green: { accent: "#075749", background: "#eff9f3", icon: "#0a7650" },
-    neutral: { accent: "#075749", background: "#f1f6f4", icon: "#075749" },
-    warning: { accent: "#a86c00", background: "#fff7e7", icon: "#b47800" },
-    danger: { accent: "#b82c32", background: "#fff0f0", icon: "#c4363c" }
-  };
-  const style = colors[tone] || colors.green;
-  return <Box bg={`linear-gradient(145deg, #ffffff 65%, ${style.background} 125%)`}
-    border="1px solid #e1e9e7" borderRadius="12px" p={{ base: 3, md: 4 }} minW={0}
-    boxShadow="0 3px 12px rgba(7,63,51,0.04)">
-    <HStack gap={2} mb={3} align="center">
-      <Box flexShrink={0} w="29px" h="29px" display="flex" alignItems="center" justifyContent="center"
-        borderRadius="full" color={style.icon} bg={style.background}><Icon size={17} /></Box>
-      <Text fontSize={{ base: "11px", md: "12px" }} fontWeight="600" lineHeight="1.35" color="#213b33">{title}</Text>
-    </HStack>
-    <Heading fontSize={{ base: "18px", md: "21px" }} color={style.accent} fontWeight="800" lineHeight="1.15">{value}</Heading>
-    {caption && <Text mt={2} fontSize="10px" color={COLORS.gray} lineHeight="1.45">{caption}</Text>}
-  </Box>;
 }
 
 /* EN: Settlement rate considers fully paid monthly fees of the selected competencies, not payments received in the cash period.
@@ -281,13 +259,13 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
       <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("monthlyFees")} icon={FiCalendar} title="Mensalidades"
           description="Recebimentos das contas selecionadas; cobranças previstas, atrasadas e pendentes permanecem gerais.">
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
-          <MonthlyStatCard icon={FiCreditCard} title="Recebidas" value={money(summary?.monthlyFeesReceived)}
+          <FinancialStatCard icon={FiCreditCard} title="Recebidas" value={money(summary?.monthlyFeesReceived)}
             caption="Pagamentos de mensalidades realizados no período." tone="green" />
-          <MonthlyStatCard icon={FiCalendar} title="Previstas" value={money(summary?.expectedFees)}
+          <FinancialStatCard icon={FiCalendar} title="Previstas" value={money(summary?.expectedFees)}
             caption="Cobranças das competências selecionadas." tone="neutral" />
-          <MonthlyStatCard icon={FiAlertCircle} title="Em atraso" value={summary?.overdueFeesCount ?? 0}
+          <FinancialStatCard icon={FiAlertCircle} title="Em atraso" value={summary?.overdueFeesCount ?? 0}
             caption={`${money(summary?.overdueFeesValue)} ainda não recebidos.`} tone="danger" />
-          <MonthlyStatCard icon={FiClock} title="Em aberto" value={money(summary?.openFees)}
+          <FinancialStatCard icon={FiClock} title="Em aberto" value={money(summary?.openFees)}
             caption="Saldo não pago, incluindo as mensalidades em atraso." tone="warning" />
         </SimpleGrid>
         <MonthlySettlementCard paidCount={summary?.paidFeesCount}
@@ -299,16 +277,16 @@ export default function FinancialOverview({ period, refreshKey = 0, accountId = 
       <OverviewSection mt={{ base: 4, md: 6 }} {...sectionState("privateLessons")} icon={FiUser} title="Aulas particulares"
           description="Recebimentos e aulas realizadas no período; saldo a receber e alunos ativos na situação atual da escola.">
         <SimpleGrid columns={{ base: 2, lg: 4 }} gap={3}>
-          <MonthlyStatCard icon={FiDatabase} title="Recebido" tone="green"
+          <FinancialStatCard icon={FiDatabase} title="Recebido" tone="green"
             value={summary?.privateLessons ? money(summary.privateLessons.received) : "—"}
             caption="Pagamentos do período, conforme as contas selecionadas." />
-          <MonthlyStatCard icon={FiClock} title="Saldo a receber" tone="warning"
+          <FinancialStatCard icon={FiClock} title="Saldo a receber" tone="warning"
             value={summary?.privateLessons ? money(summary.privateLessons.outstandingAmount) : "—"}
             caption="Saldo atual dos pacotes não cancelados, todas as contas." />
-          <MonthlyStatCard icon={FiUsers} title="Alunos ativos" tone="green"
+          <FinancialStatCard icon={FiUsers} title="Alunos ativos" tone="green"
             value={summary?.privateLessons?.activeStudentsCount ?? "—"}
             caption="Alunos distintos com pacotes em andamento." />
-          <MonthlyStatCard icon={FiCheckSquare} title="Aulas realizadas" tone="green"
+          <FinancialStatCard icon={FiCheckSquare} title="Aulas realizadas" tone="green"
             value={summary?.privateLessons?.completedLessonsCount ?? "—"}
             caption="Aulas particulares concluídas no período, toda a escola." />
         </SimpleGrid>
