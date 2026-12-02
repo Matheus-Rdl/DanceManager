@@ -1,3 +1,6 @@
+import { movementAccountNames, movementAccountName } from "./financialMovementAccounts.js";
+export { movementAccountNames, movementAccountName, movementAccountSummary } from "./financialMovementAccounts.js";
+
 /* EN: Keep the screen filters and the Excel export aligned; never change API source rows.
    PT: Mantém os filtros da tela e da exportação alinhados, sem alterar os dados da API. */
 const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -31,7 +34,7 @@ export function filterFinancialMovementRows(rows = [], { search = "", origin = "
 export function getFinancialMovementExportRows(rows = [], { accounts = [] } = {}) {
   /* EN: Resolve names from the account registry, including inactive accounts for historical exports.
      PT: Busca os nomes no cadastro de contas, inclusive inativas para exportações históricas. */
-  const accountNames = new Map(accounts.map(account => [String(account.id), String(account.name || "").trim()]));
+  const accountNames = movementAccountNames(accounts);
   const result = [];
   for (const item of rows) {
     const details = Array.isArray(item.details) && item.details.length
@@ -42,8 +45,7 @@ export function getFinancialMovementExportRows(rows = [], { accounts = [] } = {}
       /* EN: Each settlement owns its account; never inherit the grouped monthly fee's account.
          PT: Cada parcela tem sua própria conta; nunca presume a conta da mensalidade agrupada. */
       const accountId = detail.accountId ? String(detail.accountId) : "";
-      const accountName = !accountId ? "Não identificada" :
-        accountNames.get(accountId) || "Conta não localizada";
+      const accountName = movementAccountName(accountId, accountNames);
       result.push({
         date: String(detail.date || item.date || "").slice(0, 10),
         initiator: item.responsible?.name || "Não informado",

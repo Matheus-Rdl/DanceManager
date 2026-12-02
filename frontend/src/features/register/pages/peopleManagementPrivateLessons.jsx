@@ -1,10 +1,10 @@
 import { Box, Button, Text, VStack } from "@chakra-ui/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FiCalendar, FiPlus, FiRefreshCw } from "react-icons/fi";
-import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/StudentPageHeader.jsx";
-import StudentProfileHeader from "../../../components/StudentProfileHeader.jsx";
-import PrivateLessonsPage from "../../privateLessons/PrivateLessonsPage.jsx";
-import { resolveProfileParticipant, profileParticipantId } from "../../privateLessons/privateLessonProfileView.js";
+import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/global/people/StudentPageHeader.jsx";
+import StudentProfileHeader from "../../../components/global/people/StudentProfileHeader.jsx";
+import PrivateLessonsPage from "../../privateLessons/pages/PrivateLessonsPage.jsx";
+import { resolveProfileParticipant, profileParticipantId } from "../../privateLessons/utils/privateLessonProfileView.js";
 
 /* EN: Reuse the global module with a mandatory participant scope and the existing profile header.
    PT: Reutiliza o módulo geral com escopo obrigatório do participante e cabeçalho existente. */

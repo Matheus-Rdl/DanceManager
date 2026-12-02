@@ -8,9 +8,9 @@ import {
   FiArrowLeft, FiArrowRight, FiCalendar, FiChevronLeft, FiChevronRight,
   FiCreditCard, FiDollarSign, FiRefreshCw, FiSearch
 } from "react-icons/fi";
-import ActivityNavigation from "../../../components/ActivityNavigation";
-import useActivityContext from "../../../hooks/useActivityContext";
-import monthlyFeesServices from "../../../services/monthlyFeesServices";
+import ActivityNavigation from "../components/ActivityNavigation.jsx";
+import useActivityContext from "../hooks/useActivityContext.js";
+import monthlyFeesServices from "../../../services/financial/monthlyFeesServices.js";
 import { getActivityTeacherLabel } from "../../../utils/activityTeachers";
 import { getUserSituation } from "../../../utils/userSituation";
 

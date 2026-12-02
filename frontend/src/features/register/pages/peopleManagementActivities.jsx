@@ -4,11 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Badge, Box, Flex, Heading, SimpleGrid, Text, VStack } from "@chakra-ui/react";
 import { FiCalendar, FiClock, FiPlus, FiUsers } from "react-icons/fi";
 import { TbUserSquareRounded } from "react-icons/tb";
-import activitiesServices from "../../../services/activitiesServices";
-import DialogAddActivity from "./dialog/dialogAddActivity";
+import activitiesServices from "../../../services/activities/activitiesServices.js";
+import DialogAddActivity from "../dialogs/DialogAddActivity.jsx";
 //Components
-import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader";
+import StudentProfileHeader from "../../../components/global/people/StudentProfileHeader.jsx";
+import StudentPageHeader, { StudentPageAction } from "../../../components/global/people/StudentPageHeader.jsx";
 /* Dias cadastrados no banco: 1 = segunda-feira. */
 const DAYS = { 1: "Segunda-feira", 2: "Terça-feira", 3: "Quarta-feira", 4: "Quinta-feira", 5: "Sexta-feira", 6: "Sábado", 7: "Domingo" };
 const dayLabel = (day) => DAYS[Number(day)] || "Dia não informado";

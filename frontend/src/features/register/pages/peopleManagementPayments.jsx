@@ -4,12 +4,12 @@ import { Avatar, Badge, Box, Button, Dialog, Flex, Heading, HStack, NativeSelect
 import { FiCalendar, FiCheck, FiCreditCard, FiDollarSign, FiEye, FiFileText, FiX, FiEdit2, FiRotateCcw, FiList } from "react-icons/fi";
 
 //Components
-import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentPageHeader from "../../../components/StudentPageHeader";
-import StudentNavigation from "../../../components/StudentNavigation";
-import monthlyFeesServices from "../../../services/monthlyFeesServices";
-import paymentsServices from "../../../services/paymentsServices";
-import PaymentManagementDialog from "../../../components/financial/PaymentManagementDialog";
+import StudentProfileHeader from "../../../components/global/people/StudentProfileHeader.jsx";
+import StudentPageHeader from "../../../components/global/people/StudentPageHeader.jsx";
+import StudentNavigation from "../../../components/global/people/StudentNavigation.jsx";
+import monthlyFeesServices from "../../../services/financial/monthlyFeesServices.js";
+import paymentsServices from "../../../services/financial/paymentsServices.js";
+import PaymentManagementDialog from "../../financial/dialogs/PaymentManagementDialog.jsx";
 import { formatName } from "../../../utils/formatters";
 
 /* Formatação e identificação da referência */

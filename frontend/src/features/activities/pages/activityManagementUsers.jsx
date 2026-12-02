@@ -8,13 +8,13 @@ import {
   FiAlertCircle, FiCheck, FiCreditCard, FiEdit2, FiPlus,
   FiRefreshCw, FiTrash2, FiUser, FiUsers
 } from "react-icons/fi";
-import ActivityNavigation from "../../../components/ActivityNavigation";
-import useActivityContext from "../../../hooks/useActivityContext";
+import ActivityNavigation from "../components/ActivityNavigation.jsx";
+import useActivityContext from "../hooks/useActivityContext.js";
 import { getActivityTeacherLabel } from "../../../utils/activityTeachers";
 import { getUserSituation, getSituationCode } from "../../../utils/userSituation";
 import {
   listActivityStudents, listActivityCandidates, addActivityStudents, removeActivityStudent
-} from "../../../services/activityStudentsServices";
+} from "../../../services/activities/activityStudentsServices.js";
 
 const GREEN = "#0b6b5b";
 const GRAY = "#607873";

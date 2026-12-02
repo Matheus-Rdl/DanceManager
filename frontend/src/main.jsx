@@ -6,30 +6,30 @@ import { createHashRouter, RouterProvider } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
 import system from "./theme.js";
-import { Toaster } from "./components/ui/toaster.jsx";
-import Home from "./home/home.jsx";
+import { Toaster } from "./components/global/ui/Toaster.jsx";
+import Home from "./features/home/pages/Home.jsx";
 
-import PeopleManagement from "./features/register/pages/peopleManagement.jsx";
-import PeopleManagementDetailed from "./features/register/pages/peopleManagementDetailed.jsx";
-import PeopleManagementContracts from "./features/register/pages/peopleManagementContracts.jsx";
-import PeopleManagementPayments from "./features/register/pages/peopleManagementPayments.jsx";
+import PeopleManagement from "./features/register/pages/PeopleManagement.jsx";
+import PeopleManagementDetailed from "./features/register/pages/PeopleManagementDetailed.jsx";
+import PeopleManagementContracts from "./features/register/pages/PeopleManagementContracts.jsx";
+import PeopleManagementPayments from "./features/register/pages/PeopleManagementPayments.jsx";
 
-import ActivityAttendance from "./features/activities/pages/activityAttendance.jsx";
-import ActivityManagement from "./features/activities/pages/activityManagement.jsx";
-import ActivityManagementDetailed from "./features/activities/pages/activityManagementDetailed.jsx";
-import ActivityManagementUsers from "./features/activities/pages/activityManagementUsers.jsx";
+import ActivityAttendance from "./features/activities/pages/ActivityAttendance.jsx";
+import ActivityManagement from "./features/activities/pages/ActivityManagement.jsx";
+import ActivityManagementDetailed from "./features/activities/pages/ActivityManagementDetailed.jsx";
+import ActivityManagementUsers from "./features/activities/pages/ActivityManagementUsers.jsx";
 import ActivityMonthlyFees from "./features/activities/pages/ActivityMonthlyFees.jsx";
 
-import MonthlyFees from "./features/financial/monthlyFees/monthlyFees.jsx";
-import MonthlyFeesDetailed from "./features/financial/monthlyFees/monthlyFeesDetailed.jsx";
-import MonthlyFeesOverdue from "./features/financial/monthlyFees/monthlyFeesOverdue.jsx";
-import FinancialGeneral from "./features/financial/general/FinancialGeneral.jsx";
+import MonthlyFees from "./features/financial/pages/MonthlyFees.jsx";
+import MonthlyFeesDetailed from "./features/financial/pages/MonthlyFeesDetailed.jsx";
+import MonthlyFeesOverdue from "./features/financial/pages/MonthlyFeesOverdue.jsx";
+import FinancialGeneral from "./features/financial/pages/FinancialGeneral.jsx";
 
-import UnderConstruction from "./components/underConstruction.jsx";
-import SettingsPage from "./features/settings/SettingsPage.jsx";
-import PeopleManagementPrivateLessons from "./features/register/pages/peopleManagementPrivateLessons.jsx";
-import PrivateLessonsPage from "./features/privateLessons/PrivateLessonsPage.jsx";
-import PeopleManagementActivities from "./features/register/pages/peopleManagementActivities.jsx";
+import UnderConstruction from "./components/global/feedback/UnderConstruction.jsx";
+import SettingsPage from "./features/settings/pages/SettingsPage.jsx";
+import PeopleManagementPrivateLessons from "./features/register/pages/PeopleManagementPrivateLessons.jsx";
+import PrivateLessonsPage from "./features/privateLessons/pages/PrivateLessonsPage.jsx";
+import PeopleManagementActivities from "./features/register/pages/PeopleManagementActivities.jsx";
 
 document.documentElement.setAttribute(
   "data-env",

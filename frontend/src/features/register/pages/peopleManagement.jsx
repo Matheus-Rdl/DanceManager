@@ -27,29 +27,29 @@ import { LiaUsersSolid } from "react-icons/lia";
 
 //Services
 
-import usersServices from "../../../services/usersServices";
+import usersServices from "../../../services/people/usersServices.js";
 
-import activitiesServices from "../../../services/activitiesServices";
+import activitiesServices from "../../../services/activities/activitiesServices.js";
 
-import fieldsServices from "../../../services/fieldsServices";
+import fieldsServices from "../../../services/settings/fieldsServices.js";
 
-import contractsServices from "../../../services/contractsServices";
+import contractsServices from "../../../services/people/contractsServices.js";
 import { getUserSituation } from "../../../utils/userSituation";
 import { getSelectableFieldOptions } from "../../../utils/userSelectOptions";
 
 //Components
 
-import HeadingPage from "../../../components/headingPage";
+import HeadingPage from "../../../components/global/navigation/HeadingPage.jsx";
 
-import Loading from "../../../components/loading";
+import Loading from "../../../components/global/feedback/Loading.jsx";
 
-import HeaderFilter from "../../../components/headerFilter";
+import HeaderFilter from "../../../components/global/tables/HeaderFilter.jsx";
 
 //Hooks
 
 import useTableFilter from "../../../hooks/useTableFilter";
 
-import List from "../../../components/list";
+import List from "../../../components/global/tables/List.jsx";
 
 /* Componente principal: concentra a consulta de dados, os filtros e a renderização da gestão de pessoas. */
 

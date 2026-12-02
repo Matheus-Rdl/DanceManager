@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Select from "react-select";
 import { Badge, Field, Text, Wrap } from "@chakra-ui/react";
-import FormFieldLabel from "../../../components/FormFieldLabel";
-import { formSelectStyles } from "../../../components/formFieldStyles";
+import FormFieldLabel from "../../../components/global/forms/FormFieldLabel.jsx";
+import { formSelectStyles } from "../../../components/global/forms/formFieldStyles.js";
 
 const API = `${import.meta.env.VITE_API_URL}/activities/teachers`;
 

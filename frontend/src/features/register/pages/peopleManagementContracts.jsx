@@ -1,7 +1,7 @@
 //Components
-import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentPageHeader, { StudentPageAction } from "../../../components/StudentPageHeader";
-import StudentNavigation from "../../../components/StudentNavigation";
+import StudentProfileHeader from "../../../components/global/people/StudentProfileHeader.jsx";
+import StudentPageHeader, { StudentPageAction } from "../../../components/global/people/StudentPageHeader.jsx";
+import StudentNavigation from "../../../components/global/people/StudentNavigation.jsx";
 import { useEffect, useState } from "react";
 import {
   Box,
@@ -24,11 +24,11 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import HeadingPage from "../../../components/headingPage";
+import HeadingPage from "../../../components/global/navigation/HeadingPage.jsx";
 import { LuArrowLeft, LuPlus, LuFileText, LuEye, LuPencil, LuCircleX } from "react-icons/lu";
 import { TbUserSquareRounded } from "react-icons/tb";
-import contractsServices from "../../../services/contractsServices";
-import { listPlans } from "../../../services/plansServices.js";
+import contractsServices from "../../../services/people/contractsServices.js";
+import { listPlans } from "../../../services/settings/plansServices.js";
 import { PLAN_DURATIONS, getContractColor } from "../../../utils/planColors.js";
 //Formatters
 import {

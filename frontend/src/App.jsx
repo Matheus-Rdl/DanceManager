@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Box, Flex } from "@chakra-ui/react";
 
-import NavBar from "./components/navbar";
-import Header from "./components/header";
+import NavBar from "./layouts/components/NavBar.jsx";
+import Header from "./layouts/components/Header.jsx";
 
 function App() {
 

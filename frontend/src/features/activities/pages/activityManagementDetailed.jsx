@@ -3,22 +3,22 @@ import { useEffect, useState } from "react";
 import { Badge, Avatar, Box, Button, HStack, VStack, Flex, Text, Heading } from "@chakra-ui/react";
 
 //Services
-import fieldsServices from "../../../services/fieldsServices";
-import activitiesServices from "../../../services/activitiesServices";
-import menusServices from "../../../services/menusServices";
+import fieldsServices from "../../../services/settings/fieldsServices.js";
+import activitiesServices from "../../../services/activities/activitiesServices.js";
+import menusServices from "../../../services/navigation/menusServices.js";
 
 //Components
-import CardList from "../../../components/cards/cardList";
-import FormTextArea from "../../../components/formTextArea";
-import HandleBack from "../../../components/handleBack";
-import { toaster } from "../../../components/ui/toaster";
-import HeadingPage from "../../../components/headingPage";
+import CardList from "../../../components/global/cards/CardList.jsx";
+import FormTextArea from "../../../components/global/forms/FormTextArea.jsx";
+import HandleBack from "../../../components/global/navigation/HandleBack.jsx";
+import { toaster } from "../../../components/global/ui/Toaster.jsx";
+import HeadingPage from "../../../components/global/navigation/HeadingPage.jsx";
 
 //Utils
 import { validateField } from "../../../utils/fieldValidators";
 import ActivityTeachersField from "../components/ActivityTeachersField";
-import ActivityNavigation from "../../../components/ActivityNavigation";
-import useActivityContext from "../../../hooks/useActivityContext";
+import ActivityNavigation from "../components/ActivityNavigation.jsx";
+import useActivityContext from "../hooks/useActivityContext.js";
 import { getActivityTeacherLabel } from "../../../utils/activityTeachers";
 
 //React Icons

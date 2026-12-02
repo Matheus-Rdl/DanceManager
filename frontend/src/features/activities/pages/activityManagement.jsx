@@ -8,12 +8,12 @@ import { Table, Box, Button, Heading, HStack, VStack, Flex, Dialog, Portal, Inpu
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import useTableFilter from "../../../hooks/useTableFilter";
-import fieldsServices from "../../../services/fieldsServices";
-import activitiesServices from "../../../services/activitiesServices";
-import usersServices from "../../../services/usersServices";
+import fieldsServices from "../../../services/settings/fieldsServices.js";
+import activitiesServices from "../../../services/activities/activitiesServices.js";
+import usersServices from "../../../services/people/usersServices.js";
 import { isActiveStudent } from "../../../utils/userSituation";
 import { getActivityTeacherLabel, getActivityTeacherNames } from "../../../utils/activityTeachers";
-import Loading from "../../../components/loading";
+import Loading from "../../../components/global/feedback/Loading.jsx";
 import { FaThList } from "react-icons/fa";
 import { MdViewWeek } from "react-icons/md";
 import { LiaGraduationCapSolid } from "react-icons/lia";

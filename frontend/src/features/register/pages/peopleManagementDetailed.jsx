@@ -5,14 +5,14 @@ import { Box, Button, HStack, VStack, Flex, Text, Heading } from "@chakra-ui/rea
 import { getCurrentDate } from "../../../utils/dateFunctions";
 import { validateField } from "../../../utils/fieldValidators";
 //Services
-import menusServices from "../../../services/menusServices";
-import fieldsServices from "../../../services/fieldsServices";
-import usersServices from "../../../services/usersServices";
+import menusServices from "../../../services/navigation/menusServices.js";
+import fieldsServices from "../../../services/settings/fieldsServices.js";
+import usersServices from "../../../services/people/usersServices.js";
 //Components
-import { toaster } from "../../../components/ui/toaster";
-import FormTextArea from "../../../components/formTextArea";
-import StudentProfileHeader from "../../../components/StudentProfileHeader";
-import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/StudentPageHeader";
+import { toaster } from "../../../components/global/ui/Toaster.jsx";
+import FormTextArea from "../../../components/global/forms/FormTextArea.jsx";
+import StudentProfileHeader from "../../../components/global/people/StudentProfileHeader.jsx";
+import StudentPageHeader, { StudentPageAction, StudentPageSecondaryAction } from "../../../components/global/people/StudentPageHeader.jsx";
 //React Icons
 import { TbUserSquareRounded } from "react-icons/tb";
 /* Cadastro do aluno: a aba Visão geral usa os dados recebidos pela navegação. */

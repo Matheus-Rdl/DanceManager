@@ -1,5 +1,5 @@
-import ActivityNavigation from "../../../components/ActivityNavigation";
-import useActivityContext from "../../../hooks/useActivityContext";
+import ActivityNavigation from "../components/ActivityNavigation.jsx";
+import useActivityContext from "../hooks/useActivityContext.js";
 /*
     Type: Page
     Name: ActivityAttendance
@@ -44,10 +44,10 @@ import {
   FaUser,
 } from "react-icons/fa";
 
-import HeadingPage from "../../../components/headingPage";
+import HeadingPage from "../../../components/global/navigation/HeadingPage.jsx";
 
-import usersServices from "../../../services/usersServices";
-import attendancesServices from "../../../services/attendancesServices";
+import usersServices from "../../../services/people/usersServices.js";
+import attendancesServices from "../../../services/activities/attendancesServices.js";
 import { getUserSituation } from "../../../utils/userSituation";
 
 
