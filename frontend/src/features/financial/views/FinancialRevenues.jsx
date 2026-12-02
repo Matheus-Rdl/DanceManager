@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiList, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import revenuesServices, { revenueCategories } from "../../../services/financial/revenuesServices.js";
+import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
+import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
+import { summarizeFinancialLaunches } from "../utils/financialLaunchIndicators.js";
 import FinancialAccountSelect from "../components/accounts/FinancialAccountSelect.jsx";
 import useFinancialAccountSelection from "../hooks/useFinancialAccountSelection.js";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "../constants/financialInitiators.js";
@@ -56,6 +59,7 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const cash = useFinancialCashTotals(period, refreshKey, retry);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [initiatorFilter, setInitiatorFilter] = useState("");
@@ -97,6 +101,7 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
     (!category || item.category === category) && (!initiatorFilter || item.initiator?.key === initiatorFilter) && (!status || item.displayStatus === status) &&
     (!search.trim() || `${item.description} ${item.category} ${initiatorLabel(item)}`.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))
   ), [items, category, initiatorFilter, status, search]);
+  const summary = useMemo(() => summarizeFinancialLaunches(items), [items]);
   const received = filtered.filter(item => item.status === "received").reduce((sum, item) => sum + Number(item.receivedAmount || 0), 0);
   const pending = filtered.filter(item => item.status === "pending").reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const change = (field, value) => setForm(current => ({ ...current, [field]: value }));
@@ -153,9 +158,10 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   return <VStack align="stretch" gap={3} minW={0}>
     {success && !dialog && <Box bg="#f1fbf6" border="1px solid #c5e8d5" p={2} borderRadius="8px"><Text fontSize="12px" color="#147c3b">{success}</Text></Box>}
     {error && <Box bg="#fff1f1" p={3} borderRadius="8px"><Text fontSize="12px" color="#bd3030">{error}</Text><Button mt={2} size="xs" onClick={() => setRetry(v => v + 1)}>Tentar novamente</Button></Box>}
+    <FinancialLaunchIndicators kind="revenue" summary={summary} loading={loading} error={error} cash={cash} onRetry={() => setRetry(v => v + 1)}/>
     <Box bg="white" border="1px solid #d7e2df" borderRadius="9px" overflow="hidden">
       <Flex p={3} borderBottom="1px solid #e6ecea" justify="space-between" align="center" wrap="wrap" gap={2}>
-        <Box><Heading fontSize="15px" color={green}>Proventos</Heading><Text fontSize="10px" color={gray}>{filtered.length} lançamento(s) no período</Text></Box>
+        <Box><Heading fontSize="15px" color={green}>Lista de proventos</Heading><Text fontSize="10px" color={gray}>{filtered.length} lançamento(s) no período</Text></Box>
         <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Novo provento</Button>
       </Flex>
       <Flex p={3} gap={2} wrap="wrap">

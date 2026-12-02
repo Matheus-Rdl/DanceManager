@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
+import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
 import expensesServices, { expenseCategories } from "../../../services/financial/expensesServices.js";
+import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
+import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
+import { summarizeFinancialLaunches } from "../utils/financialLaunchIndicators.js";
 import FinancialAccountSelect from "../components/accounts/FinancialAccountSelect.jsx";
 import useFinancialAccountSelection from "../hooks/useFinancialAccountSelection.js";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "../constants/financialInitiators.js";
@@ -63,13 +66,6 @@ function ExpenseBadge({ status }) {
   const value = badgeProps[status] || badgeProps.pending;
   return <Badge bg={value.bg} color={value.color} borderRadius="full" px={2} py="3px" fontSize="10px">{value.text}</Badge>;
 }
-function StatCard({ icon: Icon, title, value, caption, tone = green }) {
-  return <Box bg="white" border="1px solid #e1e9e7" borderRadius="10px" p={4} minW={0}>
-    <HStack gap={2} mb={2}><Box color={tone}><Icon size={18}/></Box><Text fontSize="11px" color={gray}>{title}</Text></HStack>
-    <Heading fontSize={{ base: "17px", md: "21px" }} color={tone} fontWeight="800">{value}</Heading>
-    {caption && <Text mt={1} fontSize="10px" color={gray}>{caption}</Text>}
-  </Box>;
-}
 function FormField({ label, children }) {
   return <Box minW={0}><Text mb={1} fontSize="11px" fontWeight="600" color="#315650">{label}</Text>{children}</Box>;
 }
@@ -83,6 +79,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [retry,setRetry] = useState(0);
+  const cash = useFinancialCashTotals(period, refreshKey, retry);
   const [categoryFilter,setCategoryFilter] = useState("");
   const [initiatorFilter,setInitiatorFilter] = useState("");
   const [statusFilter,setStatusFilter] = useState("");
@@ -140,6 +137,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     (!statusFilter || item.displayStatus === statusFilter) &&
     (!search || `${item.description} ${item.category} ${initiatorLabel(item)}`.toLowerCase().includes(search.toLowerCase()))
   ), [expenses, categoryFilter, initiatorFilter, statusFilter, search]);
+  const summary = useMemo(() => summarizeFinancialLaunches(expenses), [expenses]);
   const recurrenceById = useMemo(() => new Map(recurrences.map(r => [r.id, r])), [recurrences]);
   const openCreate = () => { setEditing(null); setForm(blankExpense(month)); setReason(""); setActionError(""); setDialog("expense"); };
   const openEdit = item => {
@@ -255,10 +253,11 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   return <VStack gap={3} align="stretch" minW={0}>
     {success && !dialog && <Box bg="#f1fbf6" border="1px solid #c5e8d5" borderRadius="8px" p={2}><Text color="#147c3b" fontSize="12px">{success}</Text></Box>}
     {error && <Box bg="#fff1f1" borderRadius="8px" p={3}><Text fontSize="12px" color="#bd3030">{error}</Text><Button mt={2} size="xs" onClick={()=>setRetry(v=>v+1)}>Tentar novamente</Button></Box>}
+    <FinancialLaunchIndicators kind="expense" summary={summary} loading={loading} error={error} cash={cash} onRetry={() => setRetry(v => v + 1)}/>
     {loading && <Text color={gray} fontSize="12px">Carregando despesas...</Text>}
     <Box bg="white" border="1px solid #d7e2df" borderRadius="9px" overflow="hidden">
       <Flex justify="space-between" align="center" p={3} gap={2} wrap="wrap" borderBottom="1px solid #e6ecea">
-        <Box><Heading fontSize="15px" color={green}>Despesas</Heading><Text fontSize="10px" color={gray}>{filteredExpenses.length} registro(s) no período</Text></Box>
+        <Box><Heading fontSize="15px" color={green}>Lista de despesas</Heading><Text fontSize="10px" color={gray}>{filteredExpenses.length} registro(s) no período</Text></Box>
         <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Nova despesa</Button>
       </Flex>
       <Flex p={3} gap={2} wrap="wrap">
