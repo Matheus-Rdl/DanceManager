@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { visibleCategories } from "../src/features/financial/utils/financialCategoryDistribution.js";
+import { visibleCategories } from "../../src/features/financial/utils/financialCategoryDistribution.js";
 
 test("empty or unavailable category data renders no slices", () => {
   for (const data of [undefined, null, [], [{ category: "Rifas", amount: 0 }]]) assert.deepEqual(visibleCategories(data), []);

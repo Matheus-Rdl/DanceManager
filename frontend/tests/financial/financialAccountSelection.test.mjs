@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveFinancialAccountSelection as resolve, validateFinancialAccounts as validate } from "../../src/utils/financialAccountSelection.js";
+import { resolveFinancialAccountSelection as resolve, validateFinancialAccounts as validate } from "../../src/features/financial/utils/financialAccountSelection.js";
 
 const noh = { id: "ec351a0e-ff49-4aae-97c0-9c3778c39f33", name: "Noh", active: true, isDefault: true };
 const infinite = { id: "d1a51a0e-ff49-4aae-97c0-9c3778c39f34", name: "InfinitePay", active: true, isDefault: false };
