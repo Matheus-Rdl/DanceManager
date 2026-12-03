@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
-import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
+import { Badge, Box, Button, Flex, Heading, Input, NativeSelect, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
+import { FiCalendar, FiDownload, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
 import expensesServices, { expenseCategories } from "../../../services/financial/expensesServices.js";
 import Pagination, { PaginationPageSize } from "../../../components/global/tables/Pagination.jsx";
 import usePagination from "../../../hooks/usePagination.js";
+import FinancialLaunchDialog, { LaunchField as FormField, LaunchSummary, launchInputStyle as inputStyle } from "../dialogs/FinancialLaunchDialog.jsx";
+import useFinancialLaunchExport from "../hooks/useFinancialLaunchExport.js";
 import FinancialLaunchCharts from "../components/charts/FinancialLaunchCharts.jsx";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
@@ -38,7 +40,7 @@ const shiftMonth = (reference, offset) => {
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
 };
 const longMonths = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-const actionLabels = { cancel: "Cancelar despesa", zero: "Zerar despesa", delete: "Excluir definitivamente" };
+const actionLabels = { cancel: "Cancelar despesa", zero: "Zerar despesa", delete: "Excluir definitivamente", stopRecurrence: "Encerrar recorrência" };
 const auditLabels = {
   created: "Cadastrada", generated: "Gerada automaticamente", edited: "Editada",
   paid: "Pagamento registrado", paid_corrected: "Despesa paga corrigida",
@@ -70,10 +72,6 @@ function ExpenseBadge({ status }) {
   const value = badgeProps[status] || badgeProps.pending;
   return <Badge bg={value.bg} color={value.color} borderRadius="full" px={2} py="3px" fontSize="10px">{value.text}</Badge>;
 }
-function FormField({ label, children }) {
-  return <Box minW={0}><Text mb={1} fontSize="11px" fontWeight="600" color="#315650">{label}</Text>{children}</Box>;
-}
-const inputStyle = { h: "38px", fontSize: "12px", borderColor: "#cedbd8", borderRadius: "7px" };
 
 export default function FinancialExpenses({period, refreshKey=0, onDataChanged, focusId=null, accountId="", accounts=[]}) {
   const {from,to} = periodRange(period);
@@ -83,6 +81,8 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [retry,setRetry] = useState(0);
+  const requestKey = JSON.stringify([from, to, refreshKey, retry]);
+  const [loadedRequest, setLoadedRequest] = useState(null);
   const cash = useFinancialCashTotals(period, refreshKey, retry, "expense", accountId);
   const [categoryFilter,setCategoryFilter] = useState("");
   const [initiatorFilter,setInitiatorFilter] = useState("");
@@ -97,6 +97,9 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   const [success,setSuccess] = useState("");
   const [actionError,setActionError] = useState("");
   const [saving,setSaving] = useState(false);
+  /* EN: Prevent duplicate submissions before React updates the loading state.
+     PT: Impede envios duplicados antes de o React atualizar o estado de carregamento. */
+  const mutationPending = useRef(false);
   const requestVersion = useRef(0);
   const openedFromStatement = useRef(null);
   /* EN: Only settled expenses need a bank account. Existing payments retain their original account.
@@ -106,24 +109,24 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
 
   const load=useCallback(async()=>{
     const version = ++requestVersion.current;
-    setLoading(true); setError(""); setExpenses([]);
+    setLoading(true); setError(""); setExpenses([]); setLoadedRequest(null);
     try {
       const [list,rules] = await Promise.all([
         expensesServices.list({from,to}), expensesServices.listRecurrences()
       ]);
       if (version !== requestVersion.current) return;
       setExpenses(Array.isArray(list)?list:[]);
-      setRecurrences(Array.isArray(rules)?rules:[]);
+      setRecurrences(Array.isArray(rules)?rules:[]); setLoadedRequest(requestKey);
     } catch(err) {
       if (version === requestVersion.current) setError(err.message||"Não foi possível carregar as despesas.");
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  },[from,to]);
+  },[from,to,requestKey]);
   useEffect(()=>{
     load();
     return ()=>{requestVersion.current++;};
-  },[load,refreshKey,retry]);
+  },[load]);
 
   /* The statement only links to the original record; all changes stay in this module.
      O extrato apenas abre o histórico original; alterações permanecem neste módulo. */
@@ -147,6 +150,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   const { pageItems, page, pageSize, setPage, setPageSize } = usePagination(filteredExpenses, {
     resetKey: JSON.stringify([period.mode, from, to, accountId, categoryFilter, initiatorFilter, statusFilter, search, refreshKey, retry])
   });
+  const { exporting, exportError, canExport, exportExcel } = useFinancialLaunchExport({ items: filteredExpenses, kind: "expense", from, to, ready: !loading && !error && !saving && loadedRequest === requestKey });
   const summary = useMemo(() => summarizeFinancialLaunches(expenses), [expenses]);
   const recurrenceById = useMemo(() => new Map(recurrences.map(r => [r.id, r])), [recurrences]);
   const openCreate = () => { setEditing(null); setForm(blankExpense(month)); setReason(""); setActionError(""); setDialog("expense"); };
@@ -171,13 +175,14 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     setEditing(item); setOperation(action); setReason(""); setActionError(""); setDialog("operation");
   };
   const openHistory = item => { setEditing(item); setActionError(""); setDialog("history"); };
-  const closeDialog = () => { if (!saving) { setDialog(""); setEditing(null); setActionError(""); setReason(""); setOperation(""); } };
+  const closeDialog = () => { if (!mutationPending.current && !saving) { setDialog(""); setEditing(null); setActionError(""); setReason(""); setOperation(""); } };
   const mutate = async fn => {
-    if (saving) return;
+    if (mutationPending.current) return;
+    mutationPending.current = true;
     setSaving(true); setSuccess(""); setActionError("");
     try { await fn(); setDialog(""); setEditing(null); setReason(""); setOperation(""); onDataChanged?.(); setSuccess("Alteração realizada com sucesso."); }
     catch (err) { setActionError(err.message || "Não foi possível concluir a operação."); }
-    finally { setSaving(false); }
+    finally { mutationPending.current = false; setSaving(false); }
   };
   const saveExpense = () => mutate(async () => {
     if (needsAccount && !accountSelection.canSubmit) throw new Error("Selecione uma conta financeira ativa.");
@@ -220,15 +225,13 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   });
   const performOperation = () => mutate(async () => {
     if (!editing || !operation) throw new Error("Selecione uma operação.");
+    if (operation === "stopRecurrence") return expensesServices.stopRecurrence(editing.recurrenceId);
     if (operation !== "delete" && !reason.trim()) throw new Error("Informe a justificativa da alteração.");
     if (operation === "zero") return expensesServices.zero(editing.id, reason.trim());
     if (operation === "cancel") return expensesServices.cancel(editing.id, reason.trim());
     if (operation === "delete") return expensesServices.remove(editing.id);
   });
-  const stopRecurrence = item => {
-    if (!window.confirm(`Encerrar a recorrência “${item.description}”? As cobranças futuras não pagas serão canceladas.`)) return;
-    mutate(() => expensesServices.stopRecurrence(item.recurrenceId));
-  };
+  const stopRecurrence = item => openOperation(item, "stopRecurrence");
   const actions = item => {
     if (item.sourceType === "privateLessonRefund") return <Text fontSize="10px" color={gray}>Integrado às aulas particulares</Text>;
     const activeRule = item.recurrenceId && recurrenceById.get(item.recurrenceId)?.active;
@@ -269,8 +272,12 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     <Box bg="white" border="1px solid #d7e2df" borderRadius="9px" overflow="hidden">
       <Flex justify="space-between" align="center" p={3} gap={2} wrap="wrap" borderBottom="1px solid #e6ecea">
         <Box><Heading fontSize="15px" color={green}>Lista de despesas</Heading><Text fontSize="10px" color={gray}>{filteredExpenses.length} registro(s) no período</Text></Box>
-        <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Nova despesa</Button>
+        <Flex gap={2} wrap="wrap">
+          <Button size="sm" variant="outline" color={green} borderColor="#cedbd8" fontSize="12px" loading={exporting} disabled={!canExport} onClick={exportExcel}><FiDownload/> Exportar Excel</Button>
+          <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Nova despesa</Button>
+        </Flex>
       </Flex>
+      {exportError && <Text role="alert" px={3} pt={3} color="#bd3030" fontSize="11px">{exportError}</Text>}
       <Flex p={3} gap={2} wrap="wrap">
         <Input size="sm" placeholder="Buscar despesa..." value={search} onChange={e => setSearch(e.target.value)} maxW={{ base: "100%", md: "230px" }}/>
         <NativeSelect.Root size="sm" w={{ base: "calc(50% - 4px)", md: "170px" }}><NativeSelect.Field value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">Todas categorias</option>{expenseCategories.map(c => <option key={c}>{c}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
@@ -291,15 +298,12 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
       </> : null}
       <Text p={3} fontSize="10px" color={gray}>Esta lista usa a competência do vencimento. O filtro de contas atua somente nas despesas pagas; os demais registros continuam disponíveis. Despesas recorrentes são geradas automaticamente para o mês atual e os dois meses seguintes. Um lançamento pago nunca é reescrito pela edição da regra.</Text>
     </Box>
-    <Dialog.Root open={Boolean(dialog)} onOpenChange={change => { if (!change.open) closeDialog(); }} size="lg">
-      <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content maxW="520px" mx={3} borderRadius="11px">
-        <Dialog.Header><Dialog.Title color={green} fontSize="17px">
-          {dialog === "pay" ? "Registrar pagamento da despesa" : dialog === "recurrence" ? "Editar recorrência" : dialog === "operation" ? actionLabels[operation] : dialog === "history" ? "Histórico da despesa" : editing?.status === "paid" ? "Corrigir despesa paga" : editing ? "Editar despesa" : "Nova despesa"}
-        </Dialog.Title></Dialog.Header>
-        <Dialog.Body><VStack align="stretch" gap={3}>
+    <FinancialLaunchDialog open={Boolean(dialog)} onClose={closeDialog} title={dialog === "pay" ? "Registrar pagamento da despesa" : dialog === "recurrence" ? "Editar recorrência" : dialog === "operation" ? actionLabels[operation] : dialog === "history" ? "Histórico da despesa" : editing?.status === "paid" ? "Corrigir despesa paga" : editing ? "Editar despesa" : "Nova despesa"} saving={saving} error={actionError}
+      primaryAction={dialog === "history" ? null : { label: dialog === "pay" ? "Confirmar pagamento" : dialog === "operation" ? actionLabels[operation] : dialog === "recurrence" ? "Salvar nova regra" : editing ? "Salvar alterações" : form.alreadyPaid ? "Cadastrar como paga" : "Cadastrar despesa", destructive: dialog === "operation",
+        disabled: (needsAccount && !accountSelection.canSubmit) || (dialog === "operation" && ["zero", "cancel"].includes(operation) && !reason.trim()) || ((dialog === "expense" || dialog === "recurrence") && !form.initiatorKey) || (dialog === "pay" && !payment.initiatorKey) || (dialog === "expense" && !editing && form.alreadyPaid && (!form.paidAt || !(Number(form.paidAmount) > 0))) || (dialog === "expense" && editing?.status === "paid" && !reason.trim()), onClick: dialog === "pay" ? payExpense : dialog === "operation" ? performOperation : saveExpense }}>
           {dialog === "history" ? <>
-            <Box bg="#f4f8f7" borderRadius="8px" p={3}><Text fontWeight="700" color={green}>{editing?.description}</Text><Text fontSize="11px" color={gray}>Histórico de alterações registrado no banco</Text></Box>
-            <VStack align="stretch" gap={2} maxH="400px" overflowY="auto">
+            <LaunchSummary title={editing?.description}>Histórico de alterações registrado no banco</LaunchSummary>
+            <VStack align="stretch" gap={2}>
               {[...(editing?.history || [])].reverse().map((entry, index) => { const view = privateLessonHistoryEntry(editing, entry); return view ? <PrivateLessonHistoryEvent key={`${entry.at}-${index}`} entry={entry} view={view}/> : <Box key={`${entry.at}-${index}`} border="1px solid #e1e9e7" p={3} borderRadius="8px">
                 <Flex justify="space-between" gap={2} wrap="wrap"><Text fontSize="12px" fontWeight="700" color={green}>{auditLabels[entry.action] || entry.action}</Text><Text fontSize="10px" color={gray}>{entry.at ? new Date(entry.at).toLocaleString("pt-BR") : "—"}</Text></Flex>
                 {entry.details && <Text mt={1} fontSize="11px" color={gray}>{entry.details}</Text>}
@@ -308,14 +312,14 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
               </Box>; })}
             </VStack>
           </> : dialog === "operation" ? <>
-            <Box bg="#f4f8f7" borderRadius="8px" p={3}><Text fontWeight="700" fontSize="12px" color={green}>{editing?.description}</Text><Text fontSize="11px" color={gray}>Valor atual: {money(editing?.amount)} · {editing?.status === "paid" ? "Paga" : "Pendente"}</Text></Box>
+            <LaunchSummary title={editing?.description}>{operation === "stopRecurrence" ? "Regra de recorrência mensal" : `Valor atual: ${money(editing?.amount)} · ${editing?.status === "paid" ? "Paga" : "Pendente"}`}</LaunchSummary>
             <Text fontSize="12px" color={operation === "delete" ? "#b32f32" : gray}>
-              {operation === "delete" ? "Exclusão permanente: esta despesa avulsa não possui quitação nem alterações relevantes. Esta ação não poderá ser desfeita." : operation === "zero" ? "O valor será R$ 0,00; se houver quitação, será retirada dos indicadores. O histórico da correção será preservado." : "A despesa será cancelada e deixará de compor os totais. Pagamentos anteriores permanecerão registrados no histórico."}
+              {operation === "stopRecurrence" ? "As cobranças futuras não pagas serão canceladas. A competência atual e os pagamentos já realizados serão preservados." : operation === "delete" ? "Exclusão permanente: esta despesa avulsa não possui quitação nem alterações relevantes. Esta ação não poderá ser desfeita." : operation === "zero" ? "O valor será R$ 0,00; se houver quitação, será retirada dos indicadores. O histórico da correção será preservado." : "A despesa será cancelada e deixará de compor os totais. Pagamentos anteriores permanecerão registrados no histórico."}
             </Text>
-            {operation !== "delete" && <FormField label="Justificativa obrigatória"><Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Explique por que esta correção é necessária" minH="85px" fontSize="12px"/></FormField>}
+            {["zero", "cancel"].includes(operation) && <FormField label="Justificativa obrigatória"><Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Explique por que esta correção é necessária" minH="85px" fontSize="12px"/></FormField>}
           </> : dialog === "pay" ? <>
-            <Box bg="#f3f7f6" p={3} borderRadius="8px"><Text fontSize="12px" fontWeight="700" color={green}>{editing?.description}</Text><Text fontSize="11px" color={gray}>Valor previsto: {money(editing?.amount)}</Text></Box>
-            <SimpleGrid columns={2} gap={3}>
+            <LaunchSummary title={editing?.description}>Valor previsto: {money(editing?.amount)}</LaunchSummary>
+            <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
               <FormField label="Valor efetivamente pago"><Input {...inputStyle} type="number" min="0.01" step="0.01" value={payment.paidAmount} onChange={e => changePayment("paidAmount", e.target.value)}/></FormField>
               <FormField label="Data do pagamento"><Input {...inputStyle} type="date" max={today()} value={payment.paidAt} onChange={e => changePayment("paidAt", e.target.value)}/></FormField>
             </SimpleGrid>
@@ -325,7 +329,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
             <FormField label="Observações (opcional)"><Input {...inputStyle} value={payment.notes} onChange={e => changePayment("notes", e.target.value)}/></FormField>
           </> : <>
             <FormField label="Descrição"><Input {...inputStyle} value={form.description} onChange={e => changeForm("description", e.target.value)} placeholder="Ex.: Aluguel da escola"/></FormField>
-            <SimpleGrid columns={2} gap={3}>
+            <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
               <FormField label="Responsável"><NativeSelect.Root size="sm"><NativeSelect.Field aria-label="Responsável pela despesa" required value={form.initiatorKey} onChange={e => changeForm("initiatorKey", e.target.value)}><option value="">Selecione...</option>{financialInitiators.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></FormField>
               <FormField label="Categoria"><NativeSelect.Root size="sm"><NativeSelect.Field value={form.category} onChange={e => changeForm("category", e.target.value)}>{expenseCategories.filter(c => c !== "Devoluções de aulas particulares").map(c => <option key={c}>{c}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></FormField>
               <FormField label={form.alreadyPaid && !editing ? "Valor da despesa (R$)" : "Valor previsto (R$)"}><Input {...inputStyle} type="number" min="0.01" step="0.01" value={form.amount} onChange={e => changeForm("amount", e.target.value)}/></FormField>
@@ -351,7 +355,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
               </Flex>}
             </>}
             {(dialog === "recurrence" || (!editing && form.recurring)) ? <>
-              <SimpleGrid columns={2} gap={3}>
+              <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
                 <FormField label={dialog === "recurrence" ? "Alterar a partir de" : "Competência inicial"}><Input {...inputStyle} type="month" value={dialog === "recurrence" ? form.effectiveFrom : form.startMonth} min={dialog === "recurrence" ? today().slice(0, 7) : undefined} max={dialog === "recurrence" ? (() => { const d = new Date(); d.setMonth(d.getMonth() + 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })() : undefined} onChange={e => changeForm(dialog === "recurrence" ? "effectiveFrom" : "startMonth", e.target.value)}/></FormField>
                 <FormField label="Dia de vencimento"><Input {...inputStyle} type="number" min="1" max="31" value={form.dueDay} onChange={e => changeForm("dueDay", e.target.value)}/></FormField>
               </SimpleGrid>
@@ -360,7 +364,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
             {dialog !== "recurrence" && <FormField label="Observações (opcional)"><Input {...inputStyle} value={form.notes} onChange={e => changeForm("notes", e.target.value)}/></FormField>}
             {dialog === "expense" && editing?.status === "paid" && <>
               <Box pt={2} borderTop="1px solid #e1e9e7"><Text fontWeight="700" fontSize="12px" color={green}>Corrigir informações da quitação</Text></Box>
-              <SimpleGrid columns={2} gap={3}>
+              <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
                 <FormField label="Valor efetivamente pago"><Input {...inputStyle} type="number" min="0.01" step="0.01" value={form.paidAmount ?? ""} onChange={e => changeForm("paidAmount", e.target.value)}/></FormField>
                 <FormField label="Data do pagamento"><Input {...inputStyle} type="date" max={today()} value={form.paidAt || ""} onChange={e => changeForm("paidAt", e.target.value)}/></FormField>
               </SimpleGrid>
@@ -370,18 +374,6 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
               <Text fontSize="11px" color={gray}>A correção ficará no histórico e atualizará o resultado do mês do pagamento efetivo.</Text>
             </>}
           </>}
-          {actionError && <Text fontSize="12px" color="#bd3030"><FiAlertCircle style={{ display: "inline" }}/> {actionError}</Text>}
-        </VStack></Dialog.Body>
-        <Dialog.Footer>
-          <Button variant="outline" onClick={closeDialog} disabled={saving}>{dialog === "history" ? "Fechar" : "Voltar"}</Button>
-          {dialog !== "history" && <Button bg={operation === "delete" ? "#b32f32" : green} color="white" loading={saving}
-            disabled={(needsAccount && !accountSelection.canSubmit) || (dialog === "operation" && operation !== "delete" && !reason.trim()) || ((dialog === "expense" || dialog === "recurrence") && !form.initiatorKey) || (dialog === "pay" && !payment.initiatorKey) || (dialog === "expense" && !editing && form.alreadyPaid && (!form.paidAt || !(Number(form.paidAmount) > 0)))}
-            onClick={dialog === "pay" ? payExpense : dialog === "operation" ? performOperation : saveExpense}>
-            {dialog === "pay" ? "Confirmar pagamento" : dialog === "operation" ? actionLabels[operation] : dialog === "recurrence" ? "Salvar nova regra" : editing ? "Salvar alterações" : form.alreadyPaid ? "Cadastrar como paga" : "Cadastrar despesa"}
-          </Button>}
-        </Dialog.Footer>
-        <Dialog.CloseTrigger asChild><Button size="sm" variant="ghost" position="absolute" right="9px" top="9px" onClick={closeDialog}><FiX/></Button></Dialog.CloseTrigger>
-      </Dialog.Content></Dialog.Positioner></Portal>
-    </Dialog.Root>
+    </FinancialLaunchDialog>
   </VStack>;
 }

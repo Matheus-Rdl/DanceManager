@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
-import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiList, FiPlus, FiTrash2, FiX } from "react-icons/fi";
+import { Badge, Box, Button, Flex, Heading, Input, NativeSelect, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
+import { FiCalendar, FiDownload, FiCheckCircle, FiEdit2, FiList, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import revenuesServices, { revenueCategories } from "../../../services/financial/revenuesServices.js";
 import Pagination, { PaginationPageSize } from "../../../components/global/tables/Pagination.jsx";
 import usePagination from "../../../hooks/usePagination.js";
+import FinancialLaunchDialog, { LaunchField as Field, LaunchSummary, launchInputStyle as fieldStyle } from "../dialogs/FinancialLaunchDialog.jsx";
+import useFinancialLaunchExport from "../hooks/useFinancialLaunchExport.js";
 import FinancialLaunchCharts from "../components/charts/FinancialLaunchCharts.jsx";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
@@ -40,10 +42,6 @@ const auditLabels = {
   reference: "Competência", receivedAmount: "Valor recebido", receivedAt: "Data de recebimento",
   method: "Forma", notes: "Observações", status: "Situação", initiator: "Responsável", accountId: "Conta financeira"
 };
-const fieldStyle = { h: "38px", fontSize: "12px", borderColor: "#cedbd8", borderRadius: "7px" };
-function Field({ label, children }) {
-  return <Box minW={0}><Text mb={1} fontSize="11px" fontWeight="600" color="#315650">{label}</Text>{children}</Box>;
-}
 function StatusBadge({ status }) {
   const value = badges[status] || badges.pending;
   return <Badge bg={value.bg} color={value.color} borderRadius="full" px={2} py="3px" fontSize="10px">{value.label}</Badge>;
@@ -63,6 +61,8 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const requestKey = JSON.stringify([from, to, refreshKey, retry]);
+  const [loadedRequest, setLoadedRequest] = useState(null);
   const cash = useFinancialCashTotals(period, refreshKey, retry, "revenue", accountId);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -74,6 +74,9 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const [receipt, setReceipt] = useState(() => blankReceipt());
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  /* EN: Prevent duplicate submissions before React updates the loading state.
+     PT: Impede envios duplicados antes de o React atualizar o estado de carregamento. */
+  const mutationPending = useRef(false);
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
   const openedFromStatement = useRef(null);
@@ -84,12 +87,12 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(""); setItems([]);
-    revenuesServices.list({ from, to }).then(data => { if (active) setItems(Array.isArray(data) ? data : []); })
+    setLoading(true); setError(""); setItems([]); setLoadedRequest(null);
+    revenuesServices.list({ from, to }).then(data => { if (active) { setItems(Array.isArray(data) ? data : []); setLoadedRequest(requestKey); } })
       .catch(err => { if (active) setError(err.message || "Não foi possível carregar os proventos."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [from, to, refreshKey, retry]);
+  }, [from, to, requestKey]);
 
   /* Opening from the statement shows the original record without creating a copy.
      A consulta abre o registro de origem, sem criar outra movimentação. */
@@ -111,12 +114,13 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const { pageItems, page, pageSize, setPage, setPageSize } = usePagination(filtered, {
     resetKey: JSON.stringify([period.mode, from, to, accountId, category, initiatorFilter, status, search, refreshKey, retry])
   });
+  const { exporting, exportError, canExport, exportExcel } = useFinancialLaunchExport({ items: filtered, kind: "revenue", from, to, ready: !loading && !error && !saving && loadedRequest === requestKey });
   const summary = useMemo(() => summarizeFinancialLaunches(items), [items]);
   const received = filtered.filter(item => item.status === "received").reduce((sum, item) => sum + Number(item.receivedAmount || 0), 0);
   const pending = filtered.filter(item => item.status === "pending").reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const change = (field, value) => setForm(current => ({ ...current, [field]: value }));
   const changeReceipt = (field, value) => setReceipt(current => ({ ...current, [field]: value }));
-  const close = () => { if (!saving) { setDialog(""); setEditing(null); setReason(""); setActionError(""); } };
+  const close = () => { if (!mutationPending.current && !saving) { setDialog(""); setEditing(null); setReason(""); setActionError(""); } };
   const openCreate = () => { setEditing(null); setForm(blankRevenue(defaultMonth)); setReason(""); setActionError(""); setDialog("form"); };
   const openEdit = item => {
     setEditing(item); setForm({ ...blankRevenue(defaultMonth), ...item, accountId: item.status === "received" ? item.accountId ?? null : undefined, amount: String(item.amount), receivedAmount: item.receivedAmount == null ? "" : String(item.receivedAmount), initiatorKey: item.initiator?.key || "" });
@@ -129,14 +133,15 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
   const openRemove = item => { setEditing(item); setActionError(""); setDialog("delete"); };
   const openHistory = item => { setEditing(item); setActionError(""); setDialog("history"); };
   const mutate = async action => {
-    if (saving) return;
+    if (mutationPending.current) return;
+    mutationPending.current = true;
     setSaving(true); setActionError(""); setSuccess("");
     try {
       await action();
       setDialog(""); setEditing(null); setReason(""); setSuccess("Provento atualizado com sucesso.");
       onDataChanged?.();
     } catch (err) { setActionError(err.message || "Não foi possível concluir a operação."); }
-    finally { setSaving(false); }
+    finally { mutationPending.current = false; setSaving(false); }
   };
   const fields = () => ({ description: form.description, category: form.category, amount: Number(form.amount), dueDate: form.dueDate, notes: form.notes, initiatorKey: form.initiatorKey });
   const formReceipt = () => ({ receivedAmount: Number(form.receivedAmount), receivedAt: form.receivedAt, method: form.method, accountId: accountSelection.selectedAccountId });
@@ -173,8 +178,12 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
     <Box bg="white" border="1px solid #d7e2df" borderRadius="9px" overflow="hidden">
       <Flex p={3} borderBottom="1px solid #e6ecea" justify="space-between" align="center" wrap="wrap" gap={2}>
         <Box><Heading fontSize="15px" color={green}>Lista de proventos</Heading><Text fontSize="10px" color={gray}>{filtered.length} lançamento(s) no período</Text></Box>
-        <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Novo provento</Button>
+        <Flex gap={2} wrap="wrap">
+          <Button size="sm" variant="outline" color={green} borderColor="#cedbd8" fontSize="12px" loading={exporting} disabled={!canExport} onClick={exportExcel}><FiDownload/> Exportar Excel</Button>
+          <Button size="sm" bg={green} color="white" fontSize="12px" onClick={openCreate}><FiPlus/> Novo provento</Button>
+        </Flex>
       </Flex>
+      {exportError && <Text role="alert" px={3} pt={3} color="#bd3030" fontSize="11px">{exportError}</Text>}
       <Flex p={3} gap={2} wrap="wrap">
         <Input aria-label="Pesquisar provento" size="sm" maxW={{ base: "100%", md: "240px" }} placeholder="Buscar provento..." value={search} onChange={e => setSearch(e.target.value)}/>
         <NativeSelect.Root size="sm" width={{ base: "calc(50% - 4px)", md: "180px" }}><NativeSelect.Field aria-label="Filtrar categoria" value={category} onChange={e => setCategory(e.target.value)}><option value="">Todas categorias</option>{revenueCategories.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
@@ -197,39 +206,35 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
       </>}
       <Text p={3} color={gray} fontSize="10px">Esta lista usa a competência da data prevista. O filtro de contas atua somente nos proventos recebidos; os demais registros continuam disponíveis. O Financeiro Geral soma apenas recebimentos efetivos no mês em que aconteceram. Mensalidades permanecem na aba própria e não devem ser cadastradas novamente aqui.</Text>
     </Box>
-    <Dialog.Root open={Boolean(dialog)} onOpenChange={change => { if (!change.open) close(); }} size="lg"><Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxW="540px" borderRadius="11px">
-      <Dialog.Header><Dialog.Title fontSize="17px" color={green}>{dialog === "history" ? "Histórico do provento" : dialog === "receive" ? "Registrar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir provento" : editing ? (editing.status === "received" ? "Corrigir provento recebido" : "Editar provento") : "Novo provento"}</Dialog.Title></Dialog.Header>
-      <Dialog.Body><VStack align="stretch" gap={3}>
-        {dialog === "history" ? <VStack align="stretch" gap={2} maxH="420px" overflowY="auto">{editing?.sourceType === "privateLesson" && <Box bg="#f4f8f7" borderRadius="8px" p={3}><Text fontWeight="700" fontSize="12px" color={green}>{editing.description}</Text></Box>}{[...(editing?.history || [])].reverse().map((entry, index) => { const view = privateLessonHistoryEntry(editing, entry); return view ? <PrivateLessonHistoryEvent key={`${entry.at}-${index}`} entry={entry} view={view}/> : <Box key={`${entry.at}-${index}`} p={3} border="1px solid #e1e9e7" borderRadius="8px"><Flex justify="space-between" gap={2}><Text fontSize="12px" color={green} fontWeight="700">{historyLabels[entry.action] || entry.action}</Text><Text fontSize="10px" color={gray}>{entry.at ? new Date(entry.at).toLocaleString("pt-BR") : "—"}</Text></Flex>{entry.details && <Text fontSize="11px" color={gray}>{entry.details}</Text>}{entry.reason && <Text fontSize="11px" color="#80551f">Justificativa: {entry.reason}</Text>}<ChangedFields entry={entry}/></Box>; })}</VStack> :
+    <FinancialLaunchDialog open={Boolean(dialog)} onClose={close} title={dialog === "history" ? "Histórico do provento" : dialog === "receive" ? "Registrar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir provento" : editing ? (editing.status === "received" ? "Corrigir provento recebido" : "Editar provento") : "Novo provento"} saving={saving} error={actionError}
+      primaryAction={dialog === "history" ? null : { label: dialog === "receive" ? "Confirmar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir definitivamente" : editing ? "Salvar alterações" : "Cadastrar provento", destructive: dialog === "cancel" || dialog === "delete",
+        disabled: ((dialog === "cancel" || (dialog === "form" && editing?.status === "received")) && !reason.trim()) || (dialog === "form" && !form.initiatorKey) || (dialog === "receive" && !receipt.initiatorKey) || (needsAccount && !accountSelection.canSubmit), onClick: dialog === "receive" ? registerReceipt : dialog === "cancel" ? cancel : dialog === "delete" ? remove : save }}>
+        {dialog === "history" ? <VStack align="stretch" gap={2}><LaunchSummary title={editing?.description}>Histórico de alterações registrado no banco</LaunchSummary>{[...(editing?.history || [])].reverse().map((entry, index) => { const view = privateLessonHistoryEntry(editing, entry); return view ? <PrivateLessonHistoryEvent key={`${entry.at}-${index}`} entry={entry} view={view}/> : <Box key={`${entry.at}-${index}`} p={3} border="1px solid #e1e9e7" borderRadius="8px"><Flex justify="space-between" gap={2}><Text fontSize="12px" color={green} fontWeight="700">{historyLabels[entry.action] || entry.action}</Text><Text fontSize="10px" color={gray}>{entry.at ? new Date(entry.at).toLocaleString("pt-BR") : "—"}</Text></Flex>{entry.details && <Text fontSize="11px" color={gray}>{entry.details}</Text>}{entry.reason && <Text fontSize="11px" color="#80551f">Justificativa: {entry.reason}</Text>}<ChangedFields entry={entry}/></Box>; })}</VStack> :
         dialog === "cancel" || dialog === "delete" ? <>
-          <Text fontSize="12px" color={gray}><b>{editing?.description}</b> · {money(editing?.amount)}</Text>
+          <LaunchSummary title={editing?.description}>Valor previsto: {money(editing?.amount)}</LaunchSummary>
           <Text fontSize="12px" color={dialog === "delete" ? "#b32f32" : gray}>{dialog === "delete" ? "Exclusão definitiva permitida apenas para provento pendente sem alterações. Esta operação não pode ser desfeita." : editing?.status === "received" ? "O lançamento deixará de contar nos resultados. Cancele apenas se o recebimento foi lançado indevidamente ou o valor foi efetivamente estornado." : "O lançamento deixará de compor as receitas previstas."}</Text>
           {dialog === "cancel" && <Field label="Justificativa obrigatória"><Textarea fontSize="12px" minH="80px" maxLength={500} placeholder="Informe o motivo do cancelamento" value={reason} onChange={e => setReason(e.target.value)}/></Field>}
         </> : dialog === "receive" ? <>
-          <Text fontSize="12px" fontWeight="700" color={green}>{editing?.description} · previsto {money(editing?.amount)}</Text>
-          <SimpleGrid columns={2} gap={3}><Field label="Valor recebido (R$)"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={receipt.receivedAmount} onChange={e => changeReceipt("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={receipt.receivedAt} onChange={e => changeReceipt("receivedAt", e.target.value)}/></Field></SimpleGrid>
+          <LaunchSummary title={editing?.description}>Valor previsto: {money(editing?.amount)}</LaunchSummary>
+          <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}><Field label="Valor recebido (R$)"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={receipt.receivedAmount} onChange={e => changeReceipt("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={receipt.receivedAt} onChange={e => changeReceipt("receivedAt", e.target.value)}/></Field></SimpleGrid>
           <Field label="Responsável pelo recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field aria-label="Responsável pelo recebimento" required value={receipt.initiatorKey} onChange={e => changeReceipt("initiatorKey", e.target.value)}><option value="">Selecione...</option>{financialInitiators.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
           <Field label="Forma de recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field value={receipt.method} onChange={e => changeReceipt("method", e.target.value)}>{paymentMethods.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
           <FinancialAccountSelect selection={accountSelection} onChange={value => changeReceipt("accountId", value)} label="Conta de destino" disabled={saving} helperText="Conta financeira que recebeu o valor."/>
           <Field label="Observações (opcional)"><Input {...fieldStyle} maxLength={500} value={receipt.notes} onChange={e => changeReceipt("notes", e.target.value)}/></Field>
         </> : dialog === "form" ? <>
           <Field label="Descrição"><Input {...fieldStyle} maxLength={180} placeholder="Ex.: Venda de camisetas" value={form.description} onChange={e => change("description", e.target.value)}/></Field>
-          <SimpleGrid columns={2} gap={3}><Field label="Categoria"><NativeSelect.Root size="sm"><NativeSelect.Field value={form.category} onChange={e => change("category", e.target.value)}>{revenueCategories.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field><Field label="Valor previsto (R$)"><Input {...fieldStyle} type="number" step="0.01" min="0.01" value={form.amount} onChange={e => change("amount", e.target.value)}/></Field></SimpleGrid>
+          <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}><Field label="Categoria"><NativeSelect.Root size="sm"><NativeSelect.Field value={form.category} onChange={e => change("category", e.target.value)}>{revenueCategories.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field><Field label="Valor previsto (R$)"><Input {...fieldStyle} type="number" step="0.01" min="0.01" value={form.amount} onChange={e => change("amount", e.target.value)}/></Field></SimpleGrid>
           <Field label="Responsável"><NativeSelect.Root size="sm"><NativeSelect.Field aria-label="Responsável pelo provento" required value={form.initiatorKey} onChange={e => change("initiatorKey", e.target.value)}><option value="">Selecione...</option>{financialInitiators.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
           <Field label="Data prevista para recebimento"><Input {...fieldStyle} type="date" value={form.dueDate} onChange={e => change("dueDate", e.target.value)}/></Field>
           {!editing && <Flex gap={2} align="center" p={3} bg="#f4f8f7" borderRadius="8px"><input id="revenue-received-now" type="checkbox" checked={form.receivedNow} onChange={e => setForm(current => ({ ...current, receivedNow: e.target.checked, receivedAmount: e.target.checked && !current.receivedAmount ? String(current.amount) : current.receivedAmount }))}/><label htmlFor="revenue-received-now" style={{ fontSize: "12px", color: green, cursor: "pointer" }}>Este valor já foi recebido</label></Flex>}
           {((form.receivedNow && !editing) || editing?.status === "received") && <>
-            <SimpleGrid columns={2} gap={3}><Field label="Valor efetivamente recebido"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={form.receivedAmount} onChange={e => change("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={form.receivedAt || today()} onChange={e => change("receivedAt", e.target.value)}/></Field></SimpleGrid>
+            <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}><Field label="Valor efetivamente recebido"><Input {...fieldStyle} type="number" min="0.01" step="0.01" value={form.receivedAmount} onChange={e => change("receivedAmount", e.target.value)}/></Field><Field label="Data do recebimento"><Input {...fieldStyle} type="date" max={today()} value={form.receivedAt || today()} onChange={e => change("receivedAt", e.target.value)}/></Field></SimpleGrid>
             <Field label="Forma de recebimento"><NativeSelect.Root size="sm"><NativeSelect.Field value={form.method || "Pix"} onChange={e => change("method", e.target.value)}>{paymentMethods.map(value => <option key={value}>{value}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root></Field>
             <FinancialAccountSelect selection={accountSelection} onChange={value => change("accountId", value)} label="Conta de destino" disabled={saving} helperText="Conta financeira que recebeu o valor."/>
           </>}
           <Field label="Observações (opcional)"><Input {...fieldStyle} maxLength={500} value={form.notes} onChange={e => change("notes", e.target.value)}/></Field>
           {editing?.status === "received" && <><Field label="Justificativa obrigatória para correção"><Textarea fontSize="12px" minH="80px" maxLength={500} placeholder="Explique a alteração" value={reason} onChange={e => setReason(e.target.value)}/></Field><Text fontSize="11px" color={gray}>O histórico preserva os valores anteriores e o resultado financeiro será recalculado.</Text></>}
         </> : null}
-        {actionError && <Text color="#bd3030" fontSize="12px"><FiAlertCircle style={{ display: "inline" }}/> {actionError}</Text>}
-      </VStack></Dialog.Body>
-      <Dialog.Footer><Button variant="outline" onClick={close} disabled={saving}>{dialog === "history" ? "Fechar" : "Voltar"}</Button>{dialog !== "history" && <Button bg={dialog === "delete" ? "#b32f32" : green} color="white" loading={saving} disabled={((dialog === "cancel" || (dialog === "form" && editing?.status === "received")) && !reason.trim()) || (dialog === "form" && !form.initiatorKey) || (dialog === "receive" && !receipt.initiatorKey) || (needsAccount && !accountSelection.canSubmit)} onClick={dialog === "receive" ? registerReceipt : dialog === "cancel" ? cancel : dialog === "delete" ? remove : save}>{dialog === "receive" ? "Confirmar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir definitivamente" : editing ? "Salvar alterações" : "Cadastrar provento"}</Button>}</Dialog.Footer>
-      <Dialog.CloseTrigger asChild><Button size="sm" variant="ghost" position="absolute" right="9px" top="9px" onClick={close}><FiX/></Button></Dialog.CloseTrigger>
-    </Dialog.Content></Dialog.Positioner></Portal></Dialog.Root>
+    </FinancialLaunchDialog>
   </VStack>;
 }
