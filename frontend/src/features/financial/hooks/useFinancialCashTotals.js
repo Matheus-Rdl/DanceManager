@@ -15,13 +15,13 @@ export default function useFinancialCashTotals(period, refreshKey = 0, retry = 0
   useEffect(() => {
     let active = true;
     setState({ key, totals: null, error: "" });
-    financialServices.getTimeline({ mode, month: reference, year, accountId, includeCategories: true })
+    financialServices.getTimeline({ mode, month: reference, year, accountId, includeCategories: true, includeLaunchTimeline: true })
       .then(result => {
         if (result?.from !== from || result?.to !== to ||
           !Number.isFinite(result?.totals?.otherRevenuesReceived) || !Number.isFinite(result?.totals?.expensesPaid)) {
           throw new Error("Resposta inválida ao consultar os valores realizados.");
         }
-        if (active) setState({ key, totals: result.totals, categories: result.categories ?? null, error: "" });
+        if (active) setState({ key, totals: result.totals, categories: result.categories ?? null, launchTimeline: result.launchTimeline ?? null, error: "" });
       })
       .catch(err => { if (active) setState({ key, totals: null, error: err.message || "Não foi possível consultar os valores realizados." }); });
     return () => { active = false; };

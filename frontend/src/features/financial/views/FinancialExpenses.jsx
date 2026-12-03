@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
 import expensesServices, { expenseCategories } from "../../../services/financial/expensesServices.js";
-import FinancialLaunchCategoryChart from "../components/charts/FinancialLaunchCategoryChart.jsx";
+import FinancialLaunchCharts from "../components/charts/FinancialLaunchCharts.jsx";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
 import { summarizeFinancialLaunches, filterFinancialLaunchAccounts } from "../utils/financialLaunchIndicators.js";
@@ -257,7 +257,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     {success && !dialog && <Box bg="#f1fbf6" border="1px solid #c5e8d5" borderRadius="8px" p={2}><Text color="#147c3b" fontSize="12px">{success}</Text></Box>}
     {error && <Box bg="#fff1f1" borderRadius="8px" p={3}><Text fontSize="12px" color="#bd3030">{error}</Text><Button mt={2} size="xs" onClick={()=>setRetry(v=>v+1)}>Tentar novamente</Button></Box>}
     <FinancialLaunchIndicators kind="expense" summary={summary} loading={loading} error={error} cash={cash} onRetry={() => setRetry(v => v + 1)}/>
-    <FinancialLaunchCategoryChart kind="expense" cash={cash} period={period}/>
+    <FinancialLaunchCharts kind="expense" cash={cash} period={period}/>
     {loading && <Text color={gray} fontSize="12px">Carregando despesas...</Text>}
     <Box bg="white" border="1px solid #d7e2df" borderRadius="9px" overflow="hidden">
       <Flex justify="space-between" align="center" p={3} gap={2} wrap="wrap" borderBottom="1px solid #e6ecea">

@@ -104,7 +104,7 @@ test("monthly labels are abbreviated in Portuguese and follow the actual month a
 });
 
 test("shared timeline helpers are the same functions used by monthly fees", async () => {
-  const shared = await import("../src/features/financial/utils/financialTimeline.js");
+  const shared = await import("../../src/features/financial/utils/financialTimeline.js");
   assert.equal(receiptAxisLabels, shared.timelineAxisLabels);
   assert.equal(receiptAxisStyle, shared.timelineAxisStyle);
   assert.equal(receiptSelection, shared.timelineSelection);

@@ -57,9 +57,17 @@ const addCalendarDays = (date, days) => {
 
 /* EN: Optionally group cash by month and category in the same aggregation; preserve monthly totals and counts.
    PT: Agrupa opcionalmente o caixa por mês e categoria na mesma agregação, preservando os totais e contagens mensais. */
-const cashTimelineGroups = (dateField, amountField, includeCategories) => {
+const cashTimelineGroups = (dateField, amountField, includeCategories, includeLaunchTimeline = false) => {
   const month = { $substrBytes: [`$${dateField}`, 0, 7] };
   const amount = `$${amountField}`;
+  /* EN: Keep day/category buckets only when requested; reuse the same settled-cash match.
+     PT: Mantém os grupos por dia/categoria somente quando solicitados, com o mesmo filtro de caixa realizado. */
+  if (includeLaunchTimeline) return [
+    { $group: { _id: { month, date: { $substrBytes: [`$${dateField}`, 0, 10] }, category: "$category" },
+      total: { $sum: amount }, count: { $sum: { $cond: [{ $gt: [amount, 0] }, 1, 0] } } } },
+    { $group: { _id: "$_id.month", total: { $sum: "$total" }, count: { $sum: "$count" },
+      categories: { $push: { date: "$_id.date", category: "$_id.category", amount: "$total", count: "$count" } } } }
+  ];
   const group = { _id: includeCategories ? { month, category: "$category" } : month,
     total: { $sum: amount }, count: { $sum: { $cond: [{ $gt: [amount, 0] }, 1, 0] } } };
   if (!includeCategories) return [{ $group: group }];
@@ -74,6 +82,13 @@ const cashTimelineCategories = rows => {
   }
   return [...totals].map(([category, amount]) => ({ category, amount: round(amount) }));
 };
+
+/* EN: Return aggregate rows, not individual financial records.
+   PT: Retorna linhas agregadas, não lançamentos financeiros individuais. */
+const cashLaunchTimeline = rows => rows.flatMap(row => (row.categories || []).map(item => ({
+  date: item.date, category: String(item.category || "Outros").trim() || "Outros",
+  amount: round(Number(item.amount || 0)), count: Number(item.count || 0)
+}))).sort((a, b) => a.date.localeCompare(b.date) || a.category.localeCompare(b.category, "pt-BR"));
 
 /* Acesso e agregação aos dados financeiros; nenhuma resposta HTTP nesta camada. */
 export default class FinancialDataAccess {
@@ -225,6 +240,7 @@ export default class FinancialDataAccess {
     const count = mode === "12" || mode === "year" ? 12 : mode === "6" ? 6 : 1;
     const firstMonth = mode === "year" ? `${year}-01` : addMonths(month, 1 - count);
     const finalExclusive = addMonths(firstMonth, count);
+    const includeLaunchTimeline = filters.includeLaunchTimeline === "true" || filters.includeLaunchTimeline === true;
     const includeCategories = filters.includeCategories === "true" || filters.includeCategories === true;
     const matchPayments = { ...activePayments, ...accountMatch, ...between("paidAt", firstMonth, finalExclusive) };
     const matchExpenses = { schoolId: schoolId(), status: "paid", ...accountMatch, ...between("paidAt", firstMonth, finalExclusive) };
@@ -237,11 +253,11 @@ export default class FinancialDataAccess {
       ]),
       Expense.aggregate([
         { $match: matchExpenses },
-        ...cashTimelineGroups("paidAt", "paidAmount", includeCategories)
+        ...cashTimelineGroups("paidAt", "paidAmount", includeCategories, includeLaunchTimeline)
       ]),
       Revenue.aggregate([
         { $match: { schoolId: schoolId(), status: "received", ...accountMatch, ...between("receivedAt", firstMonth, finalExclusive) } },
-        ...cashTimelineGroups("receivedAt", "receivedAmount", includeCategories)
+        ...cashTimelineGroups("receivedAt", "receivedAmount", includeCategories, includeLaunchTimeline)
       ])
     ]);
     const byIncoming = new Map(incoming.map(item => [item._id, Number(item.total) || 0]));
@@ -268,6 +284,7 @@ export default class FinancialDataAccess {
     return {
       mode, month, year, from: firstMonth, to: addMonths(finalExclusive, -1), timeline,
       ...(includeCategories ? { categories: { revenues: cashTimelineCategories(otherIncoming), expenses: cashTimelineCategories(outgoing) } } : {}),
+      ...(includeLaunchTimeline ? { launchTimeline: { revenues: cashLaunchTimeline(otherIncoming), expenses: cashLaunchTimeline(outgoing) } } : {}),
       totals: { received, monthlyFeesReceived, otherRevenuesReceived, expensesPaid, expensesPaidCount, otherRevenuesReceivedCount, result: round(received - expensesPaid) }
     };
   }
