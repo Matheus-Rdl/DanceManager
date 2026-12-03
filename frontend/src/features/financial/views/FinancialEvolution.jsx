@@ -1,4 +1,4 @@
-import FinancialTimelineChart from "../components/charts/FinancialTimelineChart.jsx";
+import FinancialEvolutionChart from "../components/charts/FinancialEvolutionChart.jsx";
 export default function FinancialEvolution({ period, refreshKey=0, accountId="" }) {
-  return <FinancialTimelineChart period={period} refreshKey={refreshKey} accountId={accountId}/>;
+  return <FinancialEvolutionChart period={period} refreshKey={refreshKey} accountId={accountId}/>;
 }
