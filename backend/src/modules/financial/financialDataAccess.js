@@ -216,11 +216,11 @@ export default class FinancialDataAccess {
       ]),
       Expense.aggregate([
         { $match: matchExpenses },
-        { $group: { _id: { $substrBytes: ["$paidAt", 0, 7] }, total: { $sum: "$paidAmount" } } }
+        { $group: { _id: { $substrBytes: ["$paidAt", 0, 7] }, total: { $sum: "$paidAmount" }, count: { $sum: { $cond: [{ $gt: ["$paidAmount", 0] }, 1, 0] } } } }
       ]),
       Revenue.aggregate([
         { $match: { schoolId: schoolId(), status: "received", ...accountMatch, ...between("receivedAt", firstMonth, finalExclusive) } },
-        { $group: { _id: { $substrBytes: ["$receivedAt", 0, 7] }, total: { $sum: "$receivedAmount" } } }
+        { $group: { _id: { $substrBytes: ["$receivedAt", 0, 7] }, total: { $sum: "$receivedAmount" }, count: { $sum: { $cond: [{ $gt: ["$receivedAmount", 0] }, 1, 0] } } } }
       ])
     ]);
     const byIncoming = new Map(incoming.map(item => [item._id, Number(item.total) || 0]));
@@ -240,9 +240,13 @@ export default class FinancialDataAccess {
     const monthlyFeesReceived = round(timeline.reduce((total, item) => total + item.monthlyFeesReceived, 0));
     const otherRevenuesReceived = round(timeline.reduce((total, item) => total + item.otherRevenuesReceived, 0));
     const expensesPaid = round(timeline.reduce((total, item) => total + item.expensesPaid, 0));
+    /* EN: Count actual positive settlements using the same cash-date and account filters.
+       PT: Conta liquidações positivas pelos mesmos filtros de data efetiva e conta. */
+    const expensesPaidCount = outgoing.reduce((total, item) => total + Number(item.count || 0), 0);
+    const otherRevenuesReceivedCount = otherIncoming.reduce((total, item) => total + Number(item.count || 0), 0);
     return {
       mode, month, year, from: firstMonth, to: addMonths(finalExclusive, -1), timeline,
-      totals: { received, monthlyFeesReceived, otherRevenuesReceived, expensesPaid, result: round(received - expensesPaid) }
+      totals: { received, monthlyFeesReceived, otherRevenuesReceived, expensesPaid, expensesPaidCount, otherRevenuesReceivedCount, result: round(received - expensesPaid) }
     };
   }
 
