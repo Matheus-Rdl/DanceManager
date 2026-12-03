@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Dialog, Flex, Heading, Input, NativeSelect, Portal, SimpleGrid, Table, Text, Textarea, VStack } from "@chakra-ui/react";
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, FiX, FiTrash2, FiList } from "react-icons/fi";
 import expensesServices, { expenseCategories } from "../../../services/financial/expensesServices.js";
+import Pagination, { PaginationPageSize } from "../../../components/global/tables/Pagination.jsx";
+import usePagination from "../../../hooks/usePagination.js";
 import FinancialLaunchCharts from "../components/charts/FinancialLaunchCharts.jsx";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
@@ -140,6 +142,11 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     (!statusFilter || item.displayStatus === statusFilter) &&
     (!search || `${item.description} ${item.category} ${initiatorLabel(item)}`.toLowerCase().includes(search.toLowerCase()))
   ), [expenses, accountId, categoryFilter, initiatorFilter, statusFilter, search]);
+  /* EN: Paginate only the filtered list; indicators and totals keep the full data.
+     PT: Pagina somente a lista filtrada; indicadores e totais mantêm todos os dados. */
+  const { pageItems, page, pageSize, setPage, setPageSize } = usePagination(filteredExpenses, {
+    resetKey: JSON.stringify([period.mode, from, to, accountId, categoryFilter, initiatorFilter, statusFilter, search, refreshKey, retry])
+  });
   const summary = useMemo(() => summarizeFinancialLaunches(expenses), [expenses]);
   const recurrenceById = useMemo(() => new Map(recurrences.map(r => [r.id, r])), [recurrences]);
   const openCreate = () => { setEditing(null); setForm(blankExpense(month)); setReason(""); setActionError(""); setDialog("expense"); };
@@ -269,13 +276,18 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
         <NativeSelect.Root size="sm" w={{ base: "calc(50% - 4px)", md: "170px" }}><NativeSelect.Field value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">Todas categorias</option>{expenseCategories.map(c => <option key={c}>{c}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
         <NativeSelect.Root size="sm" w={{ base: "calc(50% - 4px)", md: "160px" }}><NativeSelect.Field value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Todos os status</option><option value="pending">Pendentes</option><option value="overdue">Em atraso</option><option value="paid">Pagas</option><option value="cancelled">Canceladas</option><option value="zeroed">Zeradas</option></NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
         <NativeSelect.Root size="sm" w={{ base: "calc(50% - 4px)", md: "170px" }}><NativeSelect.Field aria-label="Filtrar responsável" value={initiatorFilter} onChange={e => setInitiatorFilter(e.target.value)}><option value="">Todos responsáveis</option>{financialInitiators.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</NativeSelect.Field><NativeSelect.Indicator/></NativeSelect.Root>
+        <Flex ml={{ base: 0, md: "auto" }} align="center">
+          <PaginationPageSize pageSize={pageSize} onPageSizeChange={setPageSize} disabled={loading || !!error}/>
+        </Flex>
       </Flex>
       {!loading && !error && filteredExpenses.length === 0 ? <Box py={12} px={4} textAlign="center"><FiCalendar size={28} style={{ margin: "0 auto 10px" }} color="#9aaead"/><Text fontWeight="700" color={green}>Nenhuma despesa encontrada</Text><Text mt={1} fontSize="12px" color={gray}>Cadastre uma despesa ou ajuste os filtros para visualizar os lançamentos.</Text></Box> : !loading && !error ? <>
         <Box display={{ base: "none", md: "block" }} overflowX="auto"><Table.Root minW="900px" size="sm">
           <Table.Header bg="#f4f8f7"><Table.Row>{["Descrição", "Categoria", "Responsável", "Vencimento", "Valor", "Situação", "Ações"].map(c => <Table.ColumnHeader key={c} color={green} fontSize="11px">{c}</Table.ColumnHeader>)}</Table.Row></Table.Header>
-          <Table.Body>{filteredExpenses.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontWeight="700" fontSize="11px" color={green}>{item.description}</Text>{item.recurrenceId && <Text color={gray} fontSize="10px">Recorrente</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>{formatDate(item.paidAt)} · {money(item.paidAmount)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}</Table.Body>
+          <Table.Body>{pageItems.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontWeight="700" fontSize="11px" color={green}>{item.description}</Text>{item.recurrenceId && <Text color={gray} fontSize="10px">Recorrente</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>{formatDate(item.paidAt)} · {money(item.paidAmount)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}</Table.Body>
         </Table.Root></Box>
-        <VStack display={{ base: "flex", md: "none" }} gap={3} p={3} align="stretch">{filteredExpenses.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={3}><Box minW={0}><Text fontSize="13px" fontWeight="700" color={green}>{item.description}</Text><Text fontSize="10px" color={gray}>{item.category} · {formatDate(item.dueDate)} {item.recurrenceId ? "· Recorrente" : ""} · {initiatorLabel(item)}</Text></Box><Text fontWeight="700" fontSize="13px">{money(item.amount)}</Text></Flex><Flex align="center" gap={2} mt={2}><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>Pago em {formatDate(item.paidAt)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
+        <VStack display={{ base: "flex", md: "none" }} gap={3} p={3} align="stretch">{pageItems.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={3}><Box minW={0}><Text fontSize="13px" fontWeight="700" color={green}>{item.description}</Text><Text fontSize="10px" color={gray}>{item.category} · {formatDate(item.dueDate)} {item.recurrenceId ? "· Recorrente" : ""} · {initiatorLabel(item)}</Text></Box><Text fontWeight="700" fontSize="13px">{money(item.amount)}</Text></Flex><Flex align="center" gap={2} mt={2}><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>Pago em {formatDate(item.paidAt)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
+        <Pagination total={filteredExpenses.length} page={page} pageSize={pageSize} onPageChange={setPage}
+          showPageSize={false} label="Paginação da lista de despesas"/>
       </> : null}
       <Text p={3} fontSize="10px" color={gray}>Esta lista usa a competência do vencimento. O filtro de contas atua somente nas despesas pagas; os demais registros continuam disponíveis. Despesas recorrentes são geradas automaticamente para o mês atual e os dois meses seguintes. Um lançamento pago nunca é reescrito pela edição da regra.</Text>
     </Box>
