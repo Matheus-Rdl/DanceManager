@@ -55,6 +55,26 @@ const addCalendarDays = (date, days) => {
   return value.toISOString().slice(0, 10);
 };
 
+/* EN: Optionally group cash by month and category in the same aggregation; preserve monthly totals and counts.
+   PT: Agrupa opcionalmente o caixa por mês e categoria na mesma agregação, preservando os totais e contagens mensais. */
+const cashTimelineGroups = (dateField, amountField, includeCategories) => {
+  const month = { $substrBytes: [`$${dateField}`, 0, 7] };
+  const amount = `$${amountField}`;
+  const group = { _id: includeCategories ? { month, category: "$category" } : month,
+    total: { $sum: amount }, count: { $sum: { $cond: [{ $gt: [amount, 0] }, 1, 0] } } };
+  if (!includeCategories) return [{ $group: group }];
+  return [{ $group: group }, { $group: { _id: "$_id.month", total: { $sum: "$total" }, count: { $sum: "$count" },
+    categories: { $push: { category: "$_id.category", amount: "$total" } } } }];
+};
+const cashTimelineCategories = rows => {
+  const totals = new Map();
+  for (const row of rows) for (const item of row.categories || []) {
+    const category = String(item.category || "Outros").trim() || "Outros";
+    totals.set(category, (totals.get(category) || 0) + Number(item.amount || 0));
+  }
+  return [...totals].map(([category, amount]) => ({ category, amount: round(amount) }));
+};
+
 /* Acesso e agregação aos dados financeiros; nenhuma resposta HTTP nesta camada. */
 export default class FinancialDataAccess {
   async getSummary(filters = {}) {
@@ -205,6 +225,7 @@ export default class FinancialDataAccess {
     const count = mode === "12" || mode === "year" ? 12 : mode === "6" ? 6 : 1;
     const firstMonth = mode === "year" ? `${year}-01` : addMonths(month, 1 - count);
     const finalExclusive = addMonths(firstMonth, count);
+    const includeCategories = filters.includeCategories === "true" || filters.includeCategories === true;
     const matchPayments = { ...activePayments, ...accountMatch, ...between("paidAt", firstMonth, finalExclusive) };
     const matchExpenses = { schoolId: schoolId(), status: "paid", ...accountMatch, ...between("paidAt", firstMonth, finalExclusive) };
 
@@ -216,11 +237,11 @@ export default class FinancialDataAccess {
       ]),
       Expense.aggregate([
         { $match: matchExpenses },
-        { $group: { _id: { $substrBytes: ["$paidAt", 0, 7] }, total: { $sum: "$paidAmount" }, count: { $sum: { $cond: [{ $gt: ["$paidAmount", 0] }, 1, 0] } } } }
+        ...cashTimelineGroups("paidAt", "paidAmount", includeCategories)
       ]),
       Revenue.aggregate([
         { $match: { schoolId: schoolId(), status: "received", ...accountMatch, ...between("receivedAt", firstMonth, finalExclusive) } },
-        { $group: { _id: { $substrBytes: ["$receivedAt", 0, 7] }, total: { $sum: "$receivedAmount" }, count: { $sum: { $cond: [{ $gt: ["$receivedAmount", 0] }, 1, 0] } } } }
+        ...cashTimelineGroups("receivedAt", "receivedAmount", includeCategories)
       ])
     ]);
     const byIncoming = new Map(incoming.map(item => [item._id, Number(item.total) || 0]));
@@ -246,6 +267,7 @@ export default class FinancialDataAccess {
     const otherRevenuesReceivedCount = otherIncoming.reduce((total, item) => total + Number(item.count || 0), 0);
     return {
       mode, month, year, from: firstMonth, to: addMonths(finalExclusive, -1), timeline,
+      ...(includeCategories ? { categories: { revenues: cashTimelineCategories(otherIncoming), expenses: cashTimelineCategories(outgoing) } } : {}),
       totals: { received, monthlyFeesReceived, otherRevenuesReceived, expensesPaid, expensesPaidCount, otherRevenuesReceivedCount, result: round(received - expensesPaid) }
     };
   }
