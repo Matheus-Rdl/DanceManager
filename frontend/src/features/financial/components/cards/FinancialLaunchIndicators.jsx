@@ -35,7 +35,7 @@ export default function FinancialLaunchIndicators({ kind, summary, loading, erro
         value={actual.count == null ? "—" : actual.count.toLocaleString("pt-BR")} comparison={cashComparison("count", true)}
         caption={cash.loading ? "Consultando movimentações..." : actual.count == null ? "Contagem indisponível." : "Quantidade de movimentações efetivas no período."}/>
     </SimpleGrid>
-    <Text fontSize="10px" color={COLORS.gray} px={1}>Pendências e atrasos comparam a situação atual das competências, não o saldo histórico de fechamento.</Text>
+    <Text fontSize="10px" color={COLORS.gray} px={1}>O filtro de contas afeta somente valores e quantidades realizados. Pendências e atrasos comparam a situação atual das competências, não o saldo histórico de fechamento.</Text>
     {cash.error && <Flex align="center" gap={2} wrap="wrap" px={1}><Text fontSize="11px" color="#bd3030">{cash.error}</Text><Button size="xs" variant="outline" onClick={onRetry}>Tentar novamente</Button></Flex>}
   </VStack>;
 }

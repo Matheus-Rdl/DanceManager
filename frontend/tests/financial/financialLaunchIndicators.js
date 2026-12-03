@@ -46,3 +46,36 @@ test("missing, loading, and zero baselines do not produce misleading percentages
   assert.equal(launchComparison(100,undefined,"month",{loading:true}).label,"Carregando comparação...");
   assert.equal(launchComparison(undefined,100,"month"),undefined);
 });
+
+import { filterFinancialLaunchAccounts } from "../src/features/financial/utils/financialLaunchIndicators.js";
+const accountsFixture = [
+  { id: "r1", status: "received", accountId: "noh", amount: 100, receivedAmount: 150 },
+  { id: "r2", status: "received", accountId: "infinite", amount: 200, receivedAmount: 200 },
+  { id: "r3", status: "received", accountId: "wallet", amount: 40 },
+  { id: "r4", status: "received", accountId: null, amount: 50 },
+  { id: "r5", status: "pending", amount: 80, displayStatus: "overdue" },
+  { id: "r6", status: "cancelled", accountId: null, amount: 120 }
+];
+test("all accounts preserve legacy and management records", () => {
+  assert.equal(filterFinancialLaunchAccounts(accountsFixture, "", "revenue"), accountsFixture);
+});
+test("one or multiple accounts filter settled revenues without double counting", () => {
+  assert.deepEqual(filterFinancialLaunchAccounts(accountsFixture, "noh", "revenue").map(r => r.id), ["r1", "r5", "r6"]);
+  assert.deepEqual(filterFinancialLaunchAccounts(accountsFixture, "noh,infinite,noh", "revenue").map(r => r.id), ["r1", "r2", "r5", "r6"]);
+  assert.deepEqual(filterFinancialLaunchAccounts(accountsFixture, "wallet", "revenue").map(r => r.id), ["r3", "r5", "r6"]);
+});
+test("pending and overdue remain consolidated even when filtering cash", () => {
+  const original = summarize(accountsFixture);
+  const filtered = summarize(filterFinancialLaunchAccounts(accountsFixture, "infinite", "revenue"));
+  assert.equal(filtered.pending, original.pending);
+  assert.equal(filtered.overdue, original.overdue);
+  assert.equal(filtered.pendingCount, original.pendingCount);
+  assert.equal(filtered.overdueCount, original.overdueCount);
+});
+test("expenses filter paid rows, keeping pending, cancelled and zeroed", () => {
+  const rows = [{ id: "e1", status: "paid", accountId: "noh" }, { id: "e2", status: "paid", accountId: "wallet" }, { id: "e3", status: "pending" }, { id: "e4", status: "cancelled" }, { id: "e5", status: "zeroed" }, { id: "e6", status: "paid" }];
+  assert.deepEqual(filterFinancialLaunchAccounts(rows, "wallet", "expense").map(r => r.id), ["e2", "e3", "e4", "e5"]);
+});
+test("no matching account still preserves non-settled records", () => {
+  assert.deepEqual(filterFinancialLaunchAccounts(accountsFixture, "other", "revenue").map(r => r.id), ["r5", "r6"]);
+});

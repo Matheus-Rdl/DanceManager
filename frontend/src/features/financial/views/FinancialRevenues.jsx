@@ -4,7 +4,8 @@ import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiList, FiPlus, FiTr
 import revenuesServices, { revenueCategories } from "../../../services/financial/revenuesServices.js";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
-import { summarizeFinancialLaunches } from "../utils/financialLaunchIndicators.js";
+import { summarizeFinancialLaunches, filterFinancialLaunchAccounts } from "../utils/financialLaunchIndicators.js";
+import { movementAccountName, movementAccountNames } from "../../../services/reports/financial/financialMovementAccounts.js";
 import FinancialAccountSelect from "../components/accounts/FinancialAccountSelect.jsx";
 import useFinancialAccountSelection from "../hooks/useFinancialAccountSelection.js";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "../constants/financialInitiators.js";
@@ -52,14 +53,14 @@ function ChangedFields({ entry }) {
   </Text>)}</VStack>;
 }
 
-export default function FinancialRevenues({ period, refreshKey = 0, onDataChanged, focusId = null }) {
+export default function FinancialRevenues({ period, refreshKey = 0, onDataChanged, focusId = null, accountId = "", accounts = [] }) {
   const { from, to } = periodRange(period);
   const defaultMonth = period.mode === "month" ? period.reference : nowReference();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const cash = useFinancialCashTotals(period, refreshKey, retry, "revenue");
+  const cash = useFinancialCashTotals(period, refreshKey, retry, "revenue", accountId);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [initiatorFilter, setInitiatorFilter] = useState("");
@@ -97,10 +98,11 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
     setEditing(item); setActionError(""); setDialog("history");
   }, [focusId, loading, error, items]);
 
-  const filtered = useMemo(() => items.filter(item =>
+  const accountNames = useMemo(() => movementAccountNames(accounts), [accounts]);
+  const filtered = useMemo(() => filterFinancialLaunchAccounts(items, accountId, "revenue").filter(item =>
     (!category || item.category === category) && (!initiatorFilter || item.initiator?.key === initiatorFilter) && (!status || item.displayStatus === status) &&
     (!search.trim() || `${item.description} ${item.category} ${initiatorLabel(item)}`.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))
-  ), [items, category, initiatorFilter, status, search]);
+  ), [items, accountId, category, initiatorFilter, status, search]);
   const summary = useMemo(() => summarizeFinancialLaunches(items), [items]);
   const received = filtered.filter(item => item.status === "received").reduce((sum, item) => sum + Number(item.receivedAmount || 0), 0);
   const pending = filtered.filter(item => item.status === "pending").reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -175,11 +177,11 @@ export default function FinancialRevenues({ period, refreshKey = 0, onDataChange
       {!loading && !error && filtered.length === 0 && <Box p={9} textAlign="center"><FiCalendar size={28} color="#9aaead" style={{ margin: "0 auto 8px" }}/><Text fontWeight="700" fontSize="13px" color={green}>Nenhum provento encontrado</Text><Text fontSize="11px" color={gray}>Cadastre um provento ou altere os filtros.</Text></Box>}
       {!loading && !error && filtered.length > 0 && <>
         <Box display={{ base: "none", md: "block" }} overflowX="auto"><Table.Root size="sm" minW="900px"><Table.Header bg="#f4f8f7"><Table.Row>{["Descrição", "Categoria", "Responsável", "Data prevista", "Valor previsto", "Situação", "Ações"].map(label => <Table.ColumnHeader key={label} color={green} fontSize="11px">{label}</Table.ColumnHeader>)}</Table.Row></Table.Header><Table.Body>
-          {filtered.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontSize="11px" fontWeight="700" color={green}>{item.description}</Text>{item.sourceType !== "manual" && <Text fontSize="10px" color={gray}>Integração: {integrationLabel(item.sourceType)}</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><StatusBadge status={item.displayStatus}/>{item.status === "received" && <Text color={gray} fontSize="10px">{formatDate(item.receivedAt)} · {money(item.receivedAmount)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}
+          {filtered.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontSize="11px" fontWeight="700" color={green}>{item.description}</Text>{item.sourceType !== "manual" && <Text fontSize="10px" color={gray}>Integração: {integrationLabel(item.sourceType)}</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><StatusBadge status={item.displayStatus}/>{item.status === "received" && <Text color={gray} fontSize="10px">{formatDate(item.receivedAt)} · {money(item.receivedAmount)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}
         </Table.Body></Table.Root></Box>
-        <VStack display={{ base: "flex", md: "none" }} gap={2} p={3} align="stretch">{filtered.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={2}><Box minW={0}><Text fontSize="12px" fontWeight="700" color={green}>{item.description}</Text><Text color={gray} fontSize="10px">{item.category} · {formatDate(item.dueDate)} · {initiatorLabel(item)}</Text></Box><Text fontSize="12px" fontWeight="700">{money(item.amount)}</Text></Flex><Flex mt={2} gap={2} align="center"><StatusBadge status={item.displayStatus}/>{item.status === "received" && <Text fontSize="10px" color={gray}>{formatDate(item.receivedAt)} · {money(item.receivedAmount)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
+        <VStack display={{ base: "flex", md: "none" }} gap={2} p={3} align="stretch">{filtered.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={2}><Box minW={0}><Text fontSize="12px" fontWeight="700" color={green}>{item.description}</Text><Text color={gray} fontSize="10px">{item.category} · {formatDate(item.dueDate)} · {initiatorLabel(item)}</Text></Box><Text fontSize="12px" fontWeight="700">{money(item.amount)}</Text></Flex><Flex mt={2} gap={2} align="center"><StatusBadge status={item.displayStatus}/>{item.status === "received" && <Text fontSize="10px" color={gray}>{formatDate(item.receivedAt)} · {money(item.receivedAmount)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
       </>}
-      <Text p={3} color={gray} fontSize="10px">Esta lista usa a competência da data prevista. O Financeiro Geral soma apenas recebimentos efetivos no mês em que aconteceram. Mensalidades permanecem na aba própria e não devem ser cadastradas novamente aqui.</Text>
+      <Text p={3} color={gray} fontSize="10px">Esta lista usa a competência da data prevista. O filtro de contas atua somente nos proventos recebidos; os demais registros continuam disponíveis. O Financeiro Geral soma apenas recebimentos efetivos no mês em que aconteceram. Mensalidades permanecem na aba própria e não devem ser cadastradas novamente aqui.</Text>
     </Box>
     <Dialog.Root open={Boolean(dialog)} onOpenChange={change => { if (!change.open) close(); }} size="lg"><Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content mx={3} maxW="540px" borderRadius="11px">
       <Dialog.Header><Dialog.Title fontSize="17px" color={green}>{dialog === "history" ? "Histórico do provento" : dialog === "receive" ? "Registrar recebimento" : dialog === "cancel" ? "Cancelar provento" : dialog === "delete" ? "Excluir provento" : editing ? (editing.status === "received" ? "Corrigir provento recebido" : "Editar provento") : "Novo provento"}</Dialog.Title></Dialog.Header>

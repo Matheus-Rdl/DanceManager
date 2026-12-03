@@ -31,10 +31,10 @@ export default function FinancialGeneral() {
   /* Um único filtro de período compartilhado entre todas as abas. */
   const [period, setPeriod] = useState(() => initialPeriod("month"));
   const [refreshKey,setRefreshKey] = useState(0);
-  /* EN: Share selected account IDs across Overview, Movements and Evolution without changing bank balances.
-     PT: Compartilha as contas selecionadas entre Visão Geral, Movimentações e Evolução sem alterar os saldos bancários. */
+  /* EN: Share selected account IDs across cash-flow views without changing bank balances.
+     PT: Compartilha as contas selecionadas entre as abas de caixa sem alterar os saldos bancários. */
   const [accountId, setAccountId] = useState("");
-  const hasAccountFilter = ["overview", "movements", "evolution"].includes(tab);
+  const hasAccountFilter = ["overview", "revenues", "expenses", "movements", "evolution"].includes(tab);
   const accountOptions = useFinancialAccountOptions(refreshKey, hasAccountFilter);
   const updatePeriod = value => setPeriod(value);
   const refresh = () => setRefreshKey(key => key+1);
@@ -73,8 +73,8 @@ export default function FinancialGeneral() {
     <Box role="tabpanel" minW={0}>
       {tab==="overview" && <FinancialOverview period={period} refreshKey={refreshKey} accountId={accountId} onOpenEvolution={() => setTab("evolution")}/>}
       {tab==="receipts" && <FinancialReceipts period={period} refreshKey={refreshKey}/>}
-      {tab==="revenues" && <FinancialRevenues period={period} refreshKey={refreshKey} onDataChanged={refresh} focusId={focus?.tab === "revenues" ? focus.id : null}/>}
-      {tab==="expenses" && <FinancialExpenses period={period} refreshKey={refreshKey} onDataChanged={refresh} focusId={focus?.tab === "expenses" ? focus.id : null}/>}
+      {tab==="revenues" && <FinancialRevenues period={period} refreshKey={refreshKey} accountId={accountId} accounts={accountOptions.accounts} onDataChanged={refresh} focusId={focus?.tab === "revenues" ? focus.id : null}/>}
+      {tab==="expenses" && <FinancialExpenses period={period} refreshKey={refreshKey} accountId={accountId} accounts={accountOptions.accounts} onDataChanged={refresh} focusId={focus?.tab === "expenses" ? focus.id : null}/>}
       {tab==="movements" && <FinancialMovements period={period} refreshKey={refreshKey} accountId={accountId} onOpenOrigin={openOrigin}/>}
       {tab==="evolution" && <FinancialEvolution period={period} refreshKey={refreshKey} accountId={accountId}/>}
       {tab==="accounts" && <FinancialAccounts refreshKey={refreshKey}/> }

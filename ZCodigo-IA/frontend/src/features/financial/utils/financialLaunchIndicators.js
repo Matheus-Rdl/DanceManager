@@ -43,3 +43,12 @@ export function cashLaunchMetrics(totals, kind) {
   const amount = totals?.[key], count = totals?.[`${key}Count`];
   return { amount: Number.isFinite(amount) ? amount : undefined, count: Number.isSafeInteger(count) && count >= 0 ? count : undefined };
 }
+
+/* EN: Filter settled rows by their actual account; keep non-settled records available for management.
+   PT: Filtra lançamentos liquidados pela conta efetiva; mantém os demais registros disponíveis para gestão. */
+export function filterFinancialLaunchAccounts(items = [], accountId = "", kind) {
+  if (!accountId) return items;
+  const selected = new Set(accountId.split(",").filter(Boolean));
+  const settledStatus = kind === "expense" ? "paid" : "received";
+  return items.filter(item => item.status !== settledStatus || (item.accountId != null && selected.has(String(item.accountId))));
+}

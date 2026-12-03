@@ -4,7 +4,8 @@ import { FiAlertCircle, FiCalendar, FiCheckCircle, FiEdit2, FiPlus, FiRepeat, Fi
 import expensesServices, { expenseCategories } from "../../../services/financial/expensesServices.js";
 import FinancialLaunchIndicators from "../components/cards/FinancialLaunchIndicators.jsx";
 import useFinancialCashTotals from "../hooks/useFinancialCashTotals.js";
-import { summarizeFinancialLaunches } from "../utils/financialLaunchIndicators.js";
+import { summarizeFinancialLaunches, filterFinancialLaunchAccounts } from "../utils/financialLaunchIndicators.js";
+import { movementAccountName, movementAccountNames } from "../../../services/reports/financial/financialMovementAccounts.js";
 import FinancialAccountSelect from "../components/accounts/FinancialAccountSelect.jsx";
 import useFinancialAccountSelection from "../hooks/useFinancialAccountSelection.js";
 import { financialInitiators, initiatorLabel, auditInitiatorLabel } from "../constants/financialInitiators.js";
@@ -71,7 +72,7 @@ function FormField({ label, children }) {
 }
 const inputStyle = { h: "38px", fontSize: "12px", borderColor: "#cedbd8", borderRadius: "7px" };
 
-export default function FinancialExpenses({period, refreshKey=0, onDataChanged, focusId=null}) {
+export default function FinancialExpenses({period, refreshKey=0, onDataChanged, focusId=null, accountId="", accounts=[]}) {
   const {from,to} = periodRange(period);
   const month = period.mode === "month" ? period.reference : nowReference();
   const [expenses,setExpenses] = useState([]);
@@ -79,7 +80,7 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [retry,setRetry] = useState(0);
-  const cash = useFinancialCashTotals(period, refreshKey, retry, "expense");
+  const cash = useFinancialCashTotals(period, refreshKey, retry, "expense", accountId);
   const [categoryFilter,setCategoryFilter] = useState("");
   const [initiatorFilter,setInitiatorFilter] = useState("");
   const [statusFilter,setStatusFilter] = useState("");
@@ -131,12 +132,13 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
     setEditing(item); setActionError(""); setDialog("history");
   }, [focusId, loading, error, expenses]);
 
-  const filteredExpenses = useMemo(() => expenses.filter(item =>
+  const accountNames = useMemo(() => movementAccountNames(accounts), [accounts]);
+  const filteredExpenses = useMemo(() => filterFinancialLaunchAccounts(expenses, accountId, "expense").filter(item =>
     (!categoryFilter || item.category === categoryFilter) &&
     (!initiatorFilter || item.initiator?.key === initiatorFilter) &&
     (!statusFilter || item.displayStatus === statusFilter) &&
     (!search || `${item.description} ${item.category} ${initiatorLabel(item)}`.toLowerCase().includes(search.toLowerCase()))
-  ), [expenses, categoryFilter, initiatorFilter, statusFilter, search]);
+  ), [expenses, accountId, categoryFilter, initiatorFilter, statusFilter, search]);
   const summary = useMemo(() => summarizeFinancialLaunches(expenses), [expenses]);
   const recurrenceById = useMemo(() => new Map(recurrences.map(r => [r.id, r])), [recurrences]);
   const openCreate = () => { setEditing(null); setForm(blankExpense(month)); setReason(""); setActionError(""); setDialog("expense"); };
@@ -269,11 +271,11 @@ export default function FinancialExpenses({period, refreshKey=0, onDataChanged, 
       {!loading && !error && filteredExpenses.length === 0 ? <Box py={12} px={4} textAlign="center"><FiCalendar size={28} style={{ margin: "0 auto 10px" }} color="#9aaead"/><Text fontWeight="700" color={green}>Nenhuma despesa encontrada</Text><Text mt={1} fontSize="12px" color={gray}>Cadastre uma despesa ou ajuste os filtros para visualizar os lançamentos.</Text></Box> : !loading && !error ? <>
         <Box display={{ base: "none", md: "block" }} overflowX="auto"><Table.Root minW="900px" size="sm">
           <Table.Header bg="#f4f8f7"><Table.Row>{["Descrição", "Categoria", "Responsável", "Vencimento", "Valor", "Situação", "Ações"].map(c => <Table.ColumnHeader key={c} color={green} fontSize="11px">{c}</Table.ColumnHeader>)}</Table.Row></Table.Header>
-          <Table.Body>{filteredExpenses.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontWeight="700" fontSize="11px" color={green}>{item.description}</Text>{item.recurrenceId && <Text color={gray} fontSize="10px">Recorrente</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>{formatDate(item.paidAt)} · {money(item.paidAmount)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}</Table.Body>
+          <Table.Body>{filteredExpenses.map(item => <Table.Row key={item.id} _hover={{ bg: "#f7faf9" }}><Table.Cell><Text fontWeight="700" fontSize="11px" color={green}>{item.description}</Text>{item.recurrenceId && <Text color={gray} fontSize="10px">Recorrente</Text>}</Table.Cell><Table.Cell fontSize="11px">{item.category}</Table.Cell><Table.Cell fontSize="11px">{initiatorLabel(item)}</Table.Cell><Table.Cell fontSize="11px">{formatDate(item.dueDate)}</Table.Cell><Table.Cell fontSize="11px" fontWeight="700">{money(item.amount)}</Table.Cell><Table.Cell><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>{formatDate(item.paidAt)} · {money(item.paidAmount)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Table.Cell><Table.Cell>{actions(item)}</Table.Cell></Table.Row>)}</Table.Body>
         </Table.Root></Box>
-        <VStack display={{ base: "flex", md: "none" }} gap={3} p={3} align="stretch">{filteredExpenses.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={3}><Box minW={0}><Text fontSize="13px" fontWeight="700" color={green}>{item.description}</Text><Text fontSize="10px" color={gray}>{item.category} · {formatDate(item.dueDate)} {item.recurrenceId ? "· Recorrente" : ""} · {initiatorLabel(item)}</Text></Box><Text fontWeight="700" fontSize="13px">{money(item.amount)}</Text></Flex><Flex align="center" gap={2} mt={2}><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>Pago em {formatDate(item.paidAt)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
+        <VStack display={{ base: "flex", md: "none" }} gap={3} p={3} align="stretch">{filteredExpenses.map(item => <Box key={item.id} p={3} border="1px solid #d7e2df" borderRadius="8px"><Flex align="start" justify="space-between" gap={3}><Box minW={0}><Text fontSize="13px" fontWeight="700" color={green}>{item.description}</Text><Text fontSize="10px" color={gray}>{item.category} · {formatDate(item.dueDate)} {item.recurrenceId ? "· Recorrente" : ""} · {initiatorLabel(item)}</Text></Box><Text fontWeight="700" fontSize="13px">{money(item.amount)}</Text></Flex><Flex align="center" gap={2} mt={2}><ExpenseBadge status={item.displayStatus}/>{item.status === "paid" && <Text fontSize="10px" color={gray}>Pago em {formatDate(item.paidAt)} · {movementAccountName(item.accountId, accountNames)}</Text>}</Flex><Box mt={3}>{actions(item)}</Box></Box>)}</VStack>
       </> : null}
-      <Text p={3} fontSize="10px" color={gray}>Despesas recorrentes são geradas automaticamente para o mês atual e os dois meses seguintes. Um lançamento pago nunca é reescrito pela edição da regra.</Text>
+      <Text p={3} fontSize="10px" color={gray}>Esta lista usa a competência do vencimento. O filtro de contas atua somente nas despesas pagas; os demais registros continuam disponíveis. Despesas recorrentes são geradas automaticamente para o mês atual e os dois meses seguintes. Um lançamento pago nunca é reescrito pela edição da regra.</Text>
     </Box>
     <Dialog.Root open={Boolean(dialog)} onOpenChange={change => { if (!change.open) closeDialog(); }} size="lg">
       <Portal><Dialog.Backdrop/><Dialog.Positioner><Dialog.Content maxW="520px" mx={3} borderRadius="11px">
